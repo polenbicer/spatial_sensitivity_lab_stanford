@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Priority Stories | Spatial Sensitivity Lab</title>
+<meta name="description" content="See what changes when Brussels or Amsterdam weights cooling priorities differently, and what the model leaves unseen.">
+<style>
+:root{--paper:#f4f5f1;--ink:#172274;--red:#b52220;--muted:#4e5676;--line:#b3b8c5;--soft:#e6e8ed;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 Arial,Helvetica,sans-serif}
+a{color:inherit;text-underline-offset:.25em}button,select{font:inherit;color:inherit}button{cursor:pointer}
+a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+[hidden]{display:none!important}.frame{width:min(1200px,100% - 8vw);margin-inline:auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:62px;border-bottom:1px solid var(--ink)}
+.top a:first-child{font-weight:700}.micro,.top a:last-child{font:600 .72rem/1.4 var(--mono);letter-spacing:.07em;text-transform:uppercase}
+.hero{padding:clamp(34px,6vw,82px) 0 34px;border-bottom:1px solid var(--ink)}
+.hero .micro{color:var(--red)}h1,h2,h3,p{margin:0}
+h1{font-size:clamp(3.1rem,9vw,7.3rem);line-height:.9;letter-spacing:-.08em;margin:19px 0 23px;font-weight:700}
+.hero p:last-child{max-width:620px;font-size:clamp(1.05rem,2vw,1.3rem);line-height:1.45}
+.status{padding:14px 0;color:var(--muted);font-size:.875rem;min-height:50px}
+.controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:3px 0 20px}
+.controls label{display:grid;gap:6px;min-width:0}.controls select{display:block;width:100%;min-height:46px;background:transparent;border:1px solid var(--ink);border-radius:0;padding:7px 10px}
+.legend{color:var(--muted);font-size:.83rem;margin-bottom:12px}
+.study{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:30px;border-top:1px solid var(--ink);padding:24px 0 32px}
+h2{font-size:clamp(1.55rem,4vw,2.4rem);line-height:1.06;letter-spacing:-.04em;margin:.4rem 0 .65rem}
+h3{font-size:1.08rem;line-height:1.25;margin:.2rem 0 .6rem}
+.subtle{color:var(--muted);font-size:.88rem}
+.readout{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--ink);margin:18px 0 0}
+.endpoint{min-width:0;padding:16px}.endpoint + .endpoint{border-left:1px solid var(--ink)}
+.endpoint strong{display:block;margin:9px 0 5px;font-size:clamp(1.9rem,8vw,4.2rem);line-height:1;letter-spacing:-.065em}
+.endpoint .tie{display:inline-block;margin-left:8px;vertical-align:middle;font:600 .65rem var(--mono);letter-spacing:.03em;text-transform:uppercase}.endpoint .no-rank{font-size:clamp(1.25rem,4vw,2.3rem);line-height:1.1;letter-spacing:-.05em}
+.rank-story{padding:12px 0 0;font-weight:700}.rank-story:not(.plain){color:var(--red)}
+figure{margin:0}.slope{width:100%;height:auto;max-height:160px;display:block;margin:12px 0 5px}
+.axis{stroke:var(--line);stroke-width:1}.point{fill:var(--red)}.segment{stroke:var(--red);stroke-width:3}.svg-label{fill:var(--muted);font:11px var(--mono)}
+.annotation{padding:9px 0 0}.annotation dt{font-weight:700;margin:11px 0 2px}.annotation dd{margin:0;color:var(--muted)}
+.side{border-left:1px solid var(--line);padding-left:22px}
+.moves,.coverage,.later{border-top:1px solid var(--ink);padding:23px 0 28px}.moves-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:16px}
+.moves ol{list-style:none;padding:0;margin:0}.moves li{display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-top:1px solid var(--line);padding:9px 0}.moves li small{white-space:nowrap;color:var(--muted)}
+.linklike{appearance:none;text-align:left;background:none;border:0;text-decoration:underline;text-underline-offset:.22em;padding:3px 0;min-height:34px}
+.moves details,.coverage details{margin-top:14px}.moves summary,.coverage summary{cursor:pointer;font-weight:700;padding:10px 0}
+.comparison-toolbar,.table-nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}
+.comparison-toolbar select{max-width:100%;width:auto;min-width:9rem}
+.comparison-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:clamp(.78rem,2.4vw,1rem)}
+.comparison-table th,.comparison-table td{padding:7px 5px;border-top:1px solid var(--line);overflow-wrap:anywhere;vertical-align:middle}
+.comparison-table thead th{font-weight:700}.comparison-table th:first-child{text-align:left;width:33%}
+.comparison-table td:not(:first-child){text-align:center;font-variant-numeric:tabular-nums}
+.comparison-table tbody th{font-weight:400}.comparison-table tbody th button{font-size:inherit}
+.comparison-table .selected-row{background:var(--line)}
+.table-nav button{min-height:36px;border:1px solid currentColor;background:transparent;padding:4px 10px}.table-nav button[aria-disabled=true]{opacity:.5;cursor:default}
+
+.coverage-list{padding:0;list-style:none;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
+.coverage-list li{border-top:1px solid var(--line);padding:6px 0;display:grid;gap:0}.coverage-list button{justify-self:start}
+.coverage-list small{display:block;color:var(--muted);margin-bottom:6px}
+.later p{max-width:700px}
+@media(max-width:760px){.controls{grid-template-columns:1fr 1fr}.study{grid-template-columns:1fr;gap:24px}.side{border-left:0;border-top:1px solid var(--line);padding:17px 0 0}}
+@media(max-width:430px){.controls,.moves-grid,.coverage-list{grid-template-columns:1fr}.top a{font-size:.8rem}.endpoint{padding:10px}.moves li{gap:6px}}
+</style>
+</head>
+<body>
+<header class="frame top"><a href="./">Spatial Sensitivity Lab</a><a href="./priority-lines">Back to Priority Lines</a></header>
+<main class="frame">
+<section class="hero">
+<p class="micro">Scenario comparison / public data</p>
+<h1>Priority Stories</h1>
+<p>When the weights change, which places rise, which fall, and what can’t we see from the ranking?</p>
+</section>
+<p class="status" id="status" role="status" aria-live="polite">Loading the lab’s public neighbourhood data…</p>
+<noscript>Enable JavaScript to compare scenarios. This page reads the lab’s published data and does not send responses.</noscript>
+<section id="experience" hidden aria-label="Compare scenarios">
+<div class="controls">
+<label><span class="micro">01 / City</span><select id="city"><option>Brussels</option><option>Amsterdam</option></select></label>
+<label><span class="micro">02 / Focus area</span><select id="area"></select></label>
+<label><span class="micro">03 / Starting scenario</span><select id="baseline"></select></label>
+<label><span class="micro">04 / Compare with</span><select id="scenario"></select></label>
+</div>
+<p class="legend">Weights are shown for surface temperature / public green deficit / lower median income, in that order. Rank 1 means highest priority <em>in this model</em>, within the selected city.</p>
+<article class="study" aria-labelledby="selected">
+<div>
+<p class="micro" id="focus-label">Focus area</p><h2 id="selected"></h2>
+<div class="readout">
+<div class="endpoint"><div class="micro">Starting scenario</div><div id="start-name"></div><strong id="start-rank"></strong><small id="start-weights" class="subtle"></small></div>
+<div class="endpoint"><div class="micro">Comparison scenario</div><div id="compare-name"></div><strong id="compare-rank"></strong><small id="compare-weights" class="subtle"></small></div>
+</div>
+<figure id="slope-figure" hidden><svg class="slope" id="slope" viewBox="0 0 360 110" role="img" aria-labelledby="slope-desc">
+<title id="slope-desc"></title>
+<path class="axis" d="M66 14H294 M66 52H294 M66 90H294 M66 14V90 M294 14V90" fill="none"/>
+<text class="svg-label" x="4" y="19">#1</text><text class="svg-label" x="4" y="93" id="axis-bottom"></text>
+<line class="segment" id="rank-line" x1="66" x2="294"/>
+<circle class="point" id="start-dot" cx="66" r="4"/><circle class="point" id="compare-dot" cx="294" r="4"/>
+</svg><figcaption class="subtle">The same rank scale is used at both ends. Higher up means higher model priority.</figcaption></figure>
+<p class="rank-story" id="story" aria-live="polite"></p>
+</div>
+<aside class="side" aria-labelledby="interpret">
+<p class="micro">Reading the result</p><h2 id="interpret">What would change?</h2>
+<dl class="annotation">
+<dt>In the model</dt><dd id="implication"></dd>
+<dt>Outside the model</dt><dd>These area-level indicators don’t identify who would benefit or lose. For example, they don’t show which older people, outdoor workers or people with limited mobility can reach shade. Surface temperature isn’t the same as the heat people feel.</dd>
+<dt>Who should choose the weights?</dt><dd>Before ranking streets for investment, what would residents and the city each want to see measured, and how could people challenge a result?</dd>
+</dl>
+</aside>
+</article>
+<section class="moves" aria-labelledby="moves-title">
+<p class="micro">Same city / same eligible areas</p><h2 id="moves-title">Who moves ahead? Who falls behind?</h2>
+<p class="subtle" id="moves-note">Largest changes in rank, not forecasts of where cooling will be delivered. Select a place to inspect it.</p>
+<div class="moves-grid"><div><h3>Moves earlier</h3><ol id="risers"></ol></div><div><h3>Moves later</h3><ol id="fallers"></ol></div></div>
+<details id="comparison-details">
+<summary>Compare all ranked areas</summary>
+<p class="subtle" id="table-scenarios"></p>
+<div class="comparison-toolbar">
+<label for="movement-filter">Show</label>
+<select id="movement-filter">
+<option value="all">All ranked areas</option>
+<option value="later">Falls behind</option>
+<option value="earlier">Moves ahead</option>
+<option value="same">Does not move</option>
+</select>
+</div>
+<table class="comparison-table" aria-label="Area ranks and movement" aria-describedby="table-scenarios">
+<thead><tr><th scope="col">Area</th><th scope="col">Starting rank</th><th scope="col">Comparison rank</th><th scope="col">Movement</th></tr></thead>
+<tbody id="comparison-body"></tbody>
+</table>
+<div class="table-nav" aria-label="Ranking table pages">
+<button id="table-prev" type="button">Previous</button><button id="table-next" type="button">Next</button>
+<span class="subtle" id="table-count" role="status"></span>
+</div>
+</details>
+</section>
+<section class="coverage" aria-labelledby="coverage-title">
+<p class="micro">Coverage is a choice, too</p><h2 id="coverage-title">Who isn’t ranked?</h2>
+<p id="coverage-copy"></p>
+<p class="subtle">Not ranked does not mean low need. Missing values are not replaced with zeros or guessed values.</p>
+<details id="excluded-details"><summary id="excluded-summary"></summary><ul class="coverage-list" id="excluded-list"></ul></details>
+</section>
+<section class="later">
+<p class="micro">Next step / not measured here</p><h2>Ask what cooling means here.</h2>
+<p>Should this neighbourhood add trees near a playground or shade an open-air market? Those are questions for the people who use those places. This comparison does not gather residents’ preferences or predict an intervention’s effects.</p>
+</section>
+</section>
+<footer class="later"><p class="micro">Sources and methods</p><p><a href="./methods">Lab methods and data sources</a> · <a href="https://monitoringdesquartiers.brussels/Indicator/IndicatorPage/2498?tab=Sheet&amp;SubTheme=28">Brussels income indicator (IBSA 2498)</a></p><p id="detailed-exports" hidden><a href="./rankings/data">Detailed data &amp; exports</a></p></footer>
+</main>
+<script>
+'use strict';
+const Scenarios=[
+ {field:'priority_balanced',name:'Equal weights',weights:'⅓ / ⅓ / ⅓',focus:'the three indicators equally'},
+ {field:'priority_heat_led',name:'Surface temperature first',weights:'60% / 20% / 20%',focus:'summer surface temperature'},
+ {field:'priority_nature_deficit_led',name:'Public green deficit first',weights:'20% / 60% / 20%',focus:'a low share of public green space'},
+ {field:'priority_income_led',name:'Lower median income first',weights:'20% / 20% / 60%',focus:'lower median income'}
+];
+const by=id=>document.getElementById(id);
+const say=(id,text)=>{by(id).textContent=text;};
+const make=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
+const setDisabled=(disabled)=>{for(const id of ['city','area','baseline','scenario'])by(id).disabled=disabled;};
+let rows=[],current=[],ranked=[],unranked=[];
+const city=()=>by('city').value;
+const isRanked=row=>row.ranking_eligible===true&&Scenarios.every(s=>Number.isFinite(row[s.field]));
+const sortedByName=(a,b)=>a.neighbourhood_name.localeCompare(b.neighbourhood_name)||a.id.localeCompare(b.id);
+function cityRanks(items){
+ const eligible=items.filter(isRanked);
+ const allRanks=Scenarios.map(({field})=>{
+  const sorted=[...eligible].sort((a,b)=>b[field]-a[field]||a.id.localeCompare(b.id));
+  const result=new Map();let previous,rank=0;
+  sorted.forEach((row,index)=>{
+   if(previous===undefined||Math.abs(row[field]-previous)>0.000001)rank=index+1;
+   result.set(row.id,rank);previous=row[field];
+  });return result;});
+ return eligible.map(row=>({row,ranks:allRanks.map(r=>r.get(row.id))}));
+}
+function exclusion(row){
+ if(row.income_status==='not_published_in_source')return 'Income not published in the source';
+ if(row.income_status!=='published' && !Number.isFinite(row.income_median_disposable_eur) && !Number.isFinite(row.income_median_equivalised_after_tax_eur))return 'No published income in this data export';
+ if(row.model_status==='unresolved_green_inventory')return 'Public-green data incomplete in this export';
+ return 'Another required input is missing or does not meet the coverage rule';
+}
+function hasNoIncome(row){return row.income_status==='not_published_in_source'||(row.income_status!=='published'&&!Number.isFinite(row.income_median_disposable_eur)&&!Number.isFinite(row.income_median_equivalised_after_tax_eur));}
+function choices(el,items){el.replaceChildren();for(const [value,name] of items){const option=make('option',name);option.value=value;el.append(option);}}
+function areaButton(row,jump=false){
+ const button=make('button',row.neighbourhood_name);button.type='button';button.className='linklike';
+ button.addEventListener('click',()=>{by('area').value=row.id;render();by('area').focus({preventScroll:!jump});if(jump)by('area').scrollIntoView({block:'center'});});
+ return button;
+}
+let tablePage=0;
+const tableSize=12;
+function setCity(){
+ tablePage=0;
+ current=rows.filter(row=>row.city===city());
+ ranked=cityRanks(current);unranked=current.filter(r=>!isRanked(r)).sort(sortedByName);
+ choices(by('area'),[...current].sort(sortedByName).map(r=>[r.id,r.neighbourhood_name+(isRanked(r)?'':' (not ranked)')]));
+ const initial=city()==='Brussels'?current.find(r=>/^marolles?$/i.test(r.neighbourhood_name)):undefined;
+ if(initial)by('area').value=initial.id;
+ else if(ranked.length)by('area').value=[...ranked].sort((a,b)=>a.ranks[0]-b.ranks[0]||sortedByName(a.row,b.row))[0].row.id;
+ const missing=unranked.filter(hasNoIncome).length;
+ const green=unranked.filter(r=>!hasNoIncome(r)&&r.model_status==='unresolved_green_inventory').length;
+ const other=unranked.length-missing-green;
+ say('coverage-copy',ranked.length+' of '+current.length+' areas can be ranked. '+missing+' '+(missing===1?'area has':'areas have')+' no published income in this export.'+(green?' '+green+' '+(green===1?'area has':'areas have')+' incomplete public-green data.':'')+(other?' '+other+' '+(other===1?'is':'are')+' outside the rank for another required input or coverage rule.':''));
+ say('excluded-summary','See '+unranked.length+' unranked '+(unranked.length===1?'area':'areas'));
+ by('excluded-details').hidden=!unranked.length;
+ by('excluded-details').open=false;
+ by('excluded-list').replaceChildren(...unranked.map(row=>{const li=make('li');li.append(areaButton(row,true),make('small',exclusion(row)));return li;}));
+ render();
+}
+function renderMoves(id,items,starting,comparison,empty){
+ const list=by(id);
+ if(!items.length){const li=make('li',empty);list.replaceChildren(li);return;}
+ list.replaceChildren(...items.slice(0,4).map(({row,ranks})=>{
+  const li=make('li');li.append(areaButton(row,true),make('small','#'+ranks[starting]+' → #'+ranks[comparison]));return li;
+ }));
+}
+function renderTable(a,b){
+ const moves=r=>r.ranks[a]-r.ranks[b];
+ const filter=by('movement-filter').value;
+ const listed=ranked.filter(r=>filter==='all'||(filter==='later'?moves(r)<0:filter==='earlier'?moves(r)>0:moves(r)===0));
+ const counts=[new Map(),new Map()];
+ for(const item of ranked)[a,b].forEach((col,i)=>counts[i].set(item.ranks[col],(counts[i].get(item.ranks[col])||0)+1));
+ listed.sort((x,y)=>(filter==='later'?moves(x)-moves(y):filter==='earlier'?moves(y)-moves(x):x.ranks[a]-y.ranks[a])||sortedByName(x.row,y.row));
+ tablePage=Math.min(Math.max(0,tablePage),Math.max(0,Math.ceil(listed.length/tableSize)-1));
+ const offset=tablePage*tableSize;
+ const body=by('comparison-body');
+ body.replaceChildren(...listed.slice(offset,offset+tableSize).map(item=>{
+  const tr=make('tr'),name=make('th');
+  name.scope='row';name.append(areaButton(item.row,true));
+  if(item.row.id===by('area').value)tr.className='selected-row';
+  const rankCell=(col,i)=>make('td','#'+item.ranks[col]+(counts[i].get(item.ranks[col])>1?' (tied)':''));
+  const d=moves(item),n=Math.abs(d);
+  tr.append(name,rankCell(a,0),rankCell(b,1),make('td',d ? n+' '+(n===1?'place':'places')+' '+(d>0?'earlier':'later'):'Unchanged'));
+  return tr;
+ }));
+ if(!listed.length){
+  const tr=make('tr'),td=make('td','No ranked areas match this filter.');td.colSpan=4;tr.append(td);body.append(tr);
+ }
+ say('table-scenarios','Starting: '+Scenarios[a].name+'. Comparison: '+Scenarios[b].name+'.');
+ say('table-count',listed.length?'Showing '+(offset+1)+'–'+Math.min(offset+tableSize,listed.length)+' of '+listed.length:'0 matching areas');
+ by('table-prev').setAttribute('aria-disabled',String(offset===0));
+ by('table-next').setAttribute('aria-disabled',String(offset+tableSize>=listed.length));
+}
+function showRank(id,rank,col){
+  const el=by(id);el.textContent='#'+rank;
+  if(ranked.filter(r=>r.ranks[col]===rank).length>1){const tied=make('span','tied');tied.className='tie';el.append(tied);}
+ }
+ function render(){
+ const row=current.find(r=>r.id===by('area').value);
+ const a=Number(by('baseline').value),b=Number(by('scenario').value);
+ const sa=Scenarios[a],sb=Scenarios[b];
+ if(!row||!sa||!sb)return;
+ const item=ranked.find(r=>r.row.id===row.id);
+ say('focus-label','Focus area / '+city());say('selected',row.neighbourhood_name);
+ say('start-name',sa.name);say('compare-name',sb.name);
+ say('start-weights',sa.weights);say('compare-weights',sb.weights);
+ by('slope-figure').hidden=!item;
+ for(const id of ['start-rank','compare-rank'])by(id).classList.toggle('no-rank',!item);
+ if(!item){
+  say('start-rank','Not ranked');say('compare-rank','Not ranked');
+  say('story',exclusion(row)+'. This area can’t be compared with the complete-data group.');
+  by('story').classList.add('plain');
+  say('implication','We can’t tell whether this area would move earlier or later. Treat the absence as a coverage limit, not a result about need.');
+ }else{
+  const ra=item.ranks[a],rb=item.ranks[b],delta=ra-rb,n=ranked.length;
+  showRank('start-rank',ra,a);showRank('compare-rank',rb,b);
+  const position=r=>14+76*(r-1)/Math.max(1,n-1);
+  by('rank-line').setAttribute('y1',position(ra));by('rank-line').setAttribute('y2',position(rb));
+  by('start-dot').setAttribute('cy',position(ra));by('compare-dot').setAttribute('cy',position(rb));
+  say('axis-bottom','#'+n);
+  say('slope-desc',row.neighbourhood_name+': rank '+ra+' under '+sa.name+' and rank '+rb+' under '+sb.name+', out of '+n+' ranked areas.');
+  const movement=Math.abs(delta)+' '+(Math.abs(delta)===1?'place':'places');
+  by('story').classList.toggle('plain',!delta);
+  say('story',delta?'Moves '+movement+' '+(delta>0?'earlier':'later')+' among '+n+' ranked areas.':'Stays at rank '+ra+' among '+n+' ranked areas.');
+  say('implication',a===b?'The same scenario is selected on both sides. Choose a different comparison to see how its weights change the order.':(b===0?'The comparison gives the three indicators equal weight. ':'The comparison gives more weight to '+sb.focus+'. ')+(delta>0?'If the city used this order to decide what to review first, this area would be considered earlier.':delta<0?'If the city used this order to decide what to review first, this area would be considered later.':'This area’s position is unchanged under these two sets of weights.'));
+ }
+ const delta=r=>r.ranks[a]-r.ranks[b];
+ renderMoves('risers',ranked.filter(r=>delta(r)>0).sort((x,y)=>delta(y)-delta(x)||sortedByName(x.row,y.row)),a,b,'No areas move earlier.');
+ renderMoves('fallers',ranked.filter(r=>delta(r)<0).sort((x,y)=>delta(x)-delta(y)||sortedByName(x.row,y.row)),a,b,'No areas move later.');
+ renderTable(a,b);
+}
+if(new URLSearchParams(location.search).get('view')==='rankings')by('detailed-exports').hidden=false;
+async function load(){
+ setDisabled(true);
+ try{
+  const response=await fetch('./data/neighbourhood_priority.json',{credentials:'same-origin'});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const data=await response.json();
+  if(!Array.isArray(data.rows)||!data.rows.length)throw Error('Invalid source rows');
+  const ids=new Set();
+  for(const row of data.rows){
+   if(typeof row.id!=='string'||typeof row.neighbourhood_name!=='string'||!['Brussels','Amsterdam'].includes(row.city)||ids.has(row.id))throw Error('Invalid or duplicate area');
+   ids.add(row.id);
+  }
+  rows=data.rows;
+  const opts=Scenarios.map((s,i)=>[i,s.name]);
+  choices(by('baseline'),opts);choices(by('scenario'),opts);
+  by('baseline').value='0';by('scenario').value='1';
+  by('city').value='Brussels';
+  by('city').addEventListener('change',setCity);
+  by('area').addEventListener('change',render);
+  for(const id of ['baseline','scenario','movement-filter'])by(id).addEventListener('change',()=>{tablePage=0;render();});
+  for(const [id,step] of [['table-prev',-1],['table-next',1]])by(id).addEventListener('click',()=>{
+   if(by(id).getAttribute('aria-disabled')==='true')return;
+   tablePage+=step;renderTable(Number(by('baseline').value),Number(by('scenario').value));
+  });
+  setCity();by('experience').hidden=false;setDisabled(false);
+  say('status','Compare two scenarios using the lab’s published scores. Ranks are read from the published scores; missing values are left blank.');
+ }catch(error){
+  say('status','Could not load the public ranking data. Open this page from the running site with priority-stories.html inside public/ and data/neighbourhood_priority.json next to it in the data/ folder.');
+ }
+}
+load();
+</script>
+</body>
+</html>
