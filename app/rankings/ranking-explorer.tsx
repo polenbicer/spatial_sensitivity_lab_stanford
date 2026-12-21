@@ -9,12 +9,22 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 type City = "Amsterdam" | "Brussels";
 
 type ViewMode = "neighbourhoods" | "cells";
-type MovementFilter = "all" | "up" | "down" | "unranked";
+type MovementFilter = "all" | "up" | "down" | "shortlist" | "unranked";
+type AgeOverlay = Record<string, [number | null, number | null]>;
+type IncomeCoverage = Record<string, { residents: number | null; considered: number | null }>;
+const nfmt = new Intl.NumberFormat("en");
+const pct = (n: number) => `${n.toFixed(1)}%`;
+const optionalData = <T,>(name: string): Promise<T | null> => fetch(`/data/${name}`).then(r => r.ok ? (r.json() as Promise<T>) : null).catch(() => null);
+function quartileEdge(values: (number | null | undefined)[], high = false) {
+  const valid = values.filter((x): x is number => x != null && Number.isFinite(x)).sort((a,b) => high ? b - a : a - b);
+  return valid.length ? valid[Math.ceil(valid.length / 4) - 1] : null;
+}
 
 const MOVEMENT_FILTERS: ReadonlyArray<{value: MovementFilter; title: string}> = [
   {value: "all", title: "All areas"},
   {value: "up", title: "Move up"},
   {value: "down", title: "Move down"},
+  {value: "shortlist", title: "Leaves top 20%"},
   {value: "unranked", title: "Not ranked"},
 ];
 
@@ -188,6 +198,9 @@ export default function RankingExplorer() {
     [city, setCity] = useState<City>("Amsterdam"),
     [scenario, setScenario] = useState<Scenario>("priority_balanced"),
     [comparison, setComparison] = useState<Scenario>("priority_income_led"),
+    [manualComparison, setManualComparison] = useState(false),
+    [ages, setAges] = useState<AgeOverlay>({}),
+    [incomeCoverage, setIncomeCoverage] = useState<IncomeCoverage>({}),
     [movementFilter, setMovementFilter] = useState<MovementFilter>("all"),
     [view, setView] = useState<ViewMode>("neighbourhoods"),
     [showDetails, setShowDetails] = useState(false),
@@ -196,6 +209,17 @@ export default function RankingExplorer() {
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('city');
     if (requested === 'Amsterdam' || requested === 'Brussels') setCity(requested);
+    const params = new URLSearchParams(window.location.search);
+    if (requested === 'Brussels' && params.get('area') === '800') {
+      setSelected("Brussels:800.0");
+      setMovementFilter("unranked");
+    }
+    if (params.get('scenario') === 'green') {
+      setScenario("priority_nature_deficit_led");
+      setComparison("priority_balanced");
+    }
+    void optionalData<AgeOverlay>("ranking-age.json").then(value => { if (value) setAges(value); });
+    void optionalData<IncomeCoverage>("ranking-income-coverage.json").then(value => { if (value) setIncomeCoverage(value); });
   }, []);
   useEffect(() => {
     Promise.all(["grid_priority.geojson", "neighbourhood_priority.json"].map(name => fetch(`/data/${name}`).then(r => { if (!r.ok) throw new Error(name); return r.json(); })))
@@ -285,19 +309,54 @@ export default function RankingExplorer() {
         ),
     [cityCells, scenario, q, cellLabels],
   );
-  const chooseScenario = (next: Scenario) => setScenario(next);
-  const movementCounts: Record<MovementFilter, number> = {all: neighbourhoodRows.length, up: 0, down: 0, unranked: 0};
+  const chooseScenario = (next: Scenario) => {
+    if (!manualComparison && next !== scenario) setComparison(next === "priority_balanced" ? scenario : "priority_balanced");
+    setScenario(next);
+  };
+  const shared = currentSummaries.filter(row => neighbourhoodMovement.has(row.id));
+  const childLabel = city === "Brussels" ? "Children under 3" : "Children aged 0–14";
+  const childCut = quartileEdge(shared.map(r => ages[r.id]?.[0]), true);
+  const olderCut = quartileEdge(shared.map(r => ages[r.id]?.[1]), true);
+  const incomeCut = quartileEdge(shared.map(r => r.incomeEur));
+  const signals = (r: Summary) => {
+    const [children, older] = ages[r.id] ?? [];
+    return [
+      {label: "Lower median income", detail: r.incomeEur == null ? null : `€${nfmt.format(Math.round(r.incomeEur))}`, flagged: r.incomeEur != null && incomeCut != null && r.incomeEur <= incomeCut},
+      {label: childLabel, detail: children == null ? null : pct(children), flagged: children != null && childCut != null && children >= childCut},
+      {label: "Age 65+", detail: older == null ? null : pct(older), flagged: older != null && olderCut != null && older >= olderCut},
+    ];
+  };
+  const shortlistCut = Math.ceil(shared.length * 0.2);
+  const leftShortlist = new Set(shared.filter(r => {
+    const before = previousSummaryRanks.get(r.id);
+    const after = summaryRanks.get(r.id);
+    return before != null && after != null && before <= shortlistCut && after > shortlistCut;
+  }).map(r => r.id));
+  const movers = shared.filter(r => (neighbourhoodMovement.get(r.id) ?? 0) < 0);
+  const left = shared.filter(r => leftShortlist.has(r.id));
+  const flagCounts = [0,1,2].map(i => ({
+    falling: movers.filter(r => signals(r)[i].flagged).length,
+    leaving: left.filter(r => signals(r)[i].flagged).length,
+  }));
+  const selectedSummary = currentSummaries.find(r => r.id === selected);
+  const selectedCoverage = city === "Brussels" && selectedSummary && !selectedSummary.rankingEligible
+    ? incomeCoverage[selectedSummary.code] : undefined;
+  const coverageGap = selectedCoverage?.residents != null && selectedCoverage.considered != null
+    ? selectedCoverage.residents - selectedCoverage.considered : null;
+  const movementCounts: Record<MovementFilter, number> = {all: neighbourhoodRows.length, up: 0, down: 0, shortlist: 0, unranked: 0};
   for (const row of neighbourhoodRows) {
     const delta = neighbourhoodMovement.get(row.id);
     if (!row.rankingEligible) movementCounts.unranked++;
     else if (delta != null && delta > 0) movementCounts.up++;
     else if (delta != null && delta < 0) movementCounts.down++;
+    if (leftShortlist.has(row.id)) movementCounts.shortlist++;
   }
   const storyRows = neighbourhoodRows.filter((row) => {
     const delta = neighbourhoodMovement.get(row.id) ?? 0;
     return movementFilter === "all" ||
       (movementFilter === "unranked" && !row.rankingEligible) ||
       (movementFilter === "up" && delta > 0) ||
+      (movementFilter === "shortlist" && leftShortlist.has(row.id)) ||
       (movementFilter === "down" && delta < 0);
   });
   const count =
@@ -445,6 +504,7 @@ export default function RankingExplorer() {
                   setScenario("priority_balanced");
                 setView("neighbourhoods");
                 setComparison("priority_income_led");
+                setManualComparison(false);
                 setQuery("");
                 setMovementFilter("all");
                 setSelected("");
@@ -482,7 +542,7 @@ export default function RankingExplorer() {
       <div className="ranking-toolbar">
         <div className="ranking-comparison-label">
           <label htmlFor="ranking-reference">Compare {SCENARIOS[scenario].title} against</label>
-          <select id="ranking-reference" value={comparison} onChange={(event) => setComparison(event.target.value as Scenario)}>
+          <select id="ranking-reference" value={comparison} onChange={(event) => { setComparison(event.target.value as Scenario); setManualComparison(true); }}>
             {PRIMARY_SCENARIOS.map((entry) => <option key={entry} value={entry}>{SCENARIOS[entry].title}</option>)}
           </select>
         </div>
@@ -515,8 +575,47 @@ export default function RankingExplorer() {
                   </button>
                 ))}
               </div>
-              <p>Rank 1 means highest model priority. Earlier or later means when an area would be considered if this order were used, not a change in cooling or funding.</p>
-              <p>The model does not show who can reach shade, including outdoor workers or people with limited mobility. No rank does not mean low need.</p>
+              {selectedSummary && (
+                <section className="ranking-selected-area" aria-label="Selected neighbourhood" aria-live="polite">
+                  <div className="ranking-selected-heading">
+                    <div><small>SELECTED AREA</small><h2>{selectedSummary.name}</h2></div>
+                    <button type="button" onClick={() => setSelected("")} aria-label="Clear selected area">×</button>
+                  </div>
+                  {!selectedSummary.rankingEligible ? (
+                    <>
+                      <p><b>Outside the model ranking.</b> {selectedSummary.quality.replace(/ Available temperature and public-green values are still shown\.$| Temperature and published income remain visible\.$/, "")}</p>
+                      {city === "Brussels" && <>
+                        {selectedCoverage?.residents != null && <p><b>{nfmt.format(selectedCoverage.residents)} recorded residents</b> live in this unranked area.</p>}
+                        {selectedCoverage?.considered != null && coverageGap != null ? <>
+                          <p><b>{nfmt.format(selectedCoverage.considered)} people</b> counted for the 2023 median-income statistic. <b>{nfmt.format(coverageGap)} fewer</b> than the population total in the same workbook.</p>
+                          <p className="ranking-selected-source">Source: perspective.brussels, 2023 income extract. The population column has no stated date. The difference does not identify which people were not counted or why.</p>
+                        </> : <p className="ranking-selected-source">No publishable person-count comparison is shown for this area. A missing count does not mean zero.</p>}
+                      </>}
+                    </>
+                  ) : (
+                    <>
+                      <p><b>#{previousSummaryRanks.get(selectedSummary.id) ?? "—"} → #{summaryRanks.get(selectedSummary.id) ?? "—"}</b> · {SCENARIOS[comparison].title} → {SCENARIOS[scenario].title}{leftShortlist.has(selectedSummary.id) ? " · Leaves the top-20% shortlist" : ""}</p>
+                      <ul className="ranking-area-stats">{signals(selectedSummary).map(x => <li key={x.label}><b>{x.detail ?? "Not available"}</b> {x.label === "Lower median income" ? "Median income" : x.label}</li>)}</ul>
+                    </>
+                  )}
+                </section>
+              )}
+              {scenario !== comparison && shared.length > 0 && movementFilter !== "unranked" && (
+                <section className="ranking-impact" aria-label="Who might be left behind">
+                  <h2>Who might be left behind?</h2>
+                  <p><b>{movers.length} neighbourhoods</b> move down compared with {SCENARIOS[comparison].title.toLowerCase()}. <b>{left.length}</b> leave the illustrative top-20% shortlist (rank {shortlistCut} or better; ties included).</p>
+                  <ul className="ranking-impact-groups">
+                    {["Lower median income", `More ${childLabel.toLowerCase()}`, "More residents aged 65+"].map((label, i) => <li key={label}>
+                      <b>{label}</b><span>{flagCounts[i].falling} move down · {flagCounts[i].leaving} leave shortlist</span>
+                    </li>)}
+                  </ul>
+                  <details className="ranking-profile-method">
+                    <summary>What these comparisons can tell us</summary>
+                    <p>Counts are neighbourhoods, not individuals. Flags mark the lowest quarter by median income or the highest quarter by age-group share among comparable neighbourhoods with data, including ties. Age comes from 2025 {city === "Brussels" ? <><a href="https://monitoringdesquartiers.brussels/Indicator/IndicatorPage/2204?GeoEntity=2&Year=2025">IBSA under-3</a> and <a href="https://monitoringdesquartiers.brussels/Indicator/IndicatorPage/2333?GeoEntity=2&Year=2025">65+</a> indicators</> : <a href="https://opendata.cbs.nl/statline/#/CBS/nl/dataset/86165NED">CBS neighbourhood statistics</a>}; it does not enter the ranking. The income flag is about an area’s median, not a count of low-income residents. Missing values are not counted. This does not predict who will lose cooling or funding.</p>
+                  </details>
+                </section>
+              )}
+              {scenario === comparison && <p>Choose a different reference to see which neighbourhoods move down.</p>}
               {showBrusselsCoverage && (
                 <details className="ranking-coverage-note" open={movementFilter === "unranked"}>
                   <summary><b>19,023 recorded residents</b> across the 29 areas without a rank</summary>
@@ -535,7 +634,7 @@ export default function RankingExplorer() {
                   <th scope="col">Rank change</th>
                   <th scope="col">Neighbourhood</th>
                   <th scope="col">Reference rank</th>
-                  <th scope="col">What changes</th>
+                  <th scope="col">Who moves earlier or later?</th>
                 </tr>
               </thead>
               <tbody>
@@ -544,6 +643,8 @@ export default function RankingExplorer() {
                   const text = !row.rankingEligible
                     ? row.incomeEur == null ? "Income not published" : "Another required input is incomplete"
                     : delta == null ? "No comparable rank" : delta > 0 ? "Would be considered earlier" : delta < 0 ? "Would be considered later" : "Same place in the model order";
+                  const profiles = row.rankingEligible && delta != null && delta < 0 ? signals(row).filter(x => x.flagged) : [];
+                  const counts = city === "Brussels" && !row.rankingEligible ? incomeCoverage[row.code] : undefined;
                   return (
                     <tr key={row.id} className={`${selected === row.id ? "selected " : ""}${row.rankingEligible ? "" : "limited"}`} onClick={() => setSelected(row.id)}>
                       <td>{summaryRanks.get(row.id) ?? "—"}</td>
@@ -552,7 +653,12 @@ export default function RankingExplorer() {
                       </td>
                       <td><button type="button" className="cell-link ranking-area-link" onClick={() => setSelected(row.id)} aria-pressed={selected === row.id}>{row.name}</button></td>
                       <td>{previousSummaryRanks.get(row.id) ?? "—"}</td>
-                      <td><b>{row.rankingEligible ? text : "Not ranked"}</b>{!row.rankingEligible && <small className="ranking-gap-reason">{text}</small>}</td>
+                      <td>
+                        <b>{row.rankingEligible ? text : "Not ranked"}</b>
+                        {!row.rankingEligible && <small className="ranking-gap-reason">{text}{counts?.residents != null ? ` · ${nfmt.format(counts.residents)} recorded residents` : ""}</small>}
+                        {leftShortlist.has(row.id) && <small className="ranking-gap-reason"><b>Leaves top 20%</b></small>}
+                        {profiles.map(x => <small className="ranking-gap-reason" key={x.label}>{x.label} · {x.detail}</small>)}
+                      </td>
                     </tr>
                   );
                 })}

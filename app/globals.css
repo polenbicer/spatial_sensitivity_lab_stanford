@@ -3953,3 +3953,22 @@ button.cell-link { border:0; padding:0; background:transparent; text-align:left;
 .ranking-coverage-note { margin:10px 0 0; border-top:1px solid currentColor; padding-top:8px; font-size:12px; }
 .ranking-coverage-note summary { cursor:pointer; }
 .ranking-coverage-note ul { margin:8px 0 0; padding-left:20px; }
+
+/* Stanford ranking: retain the map/table split and show selection in the right pane. */
+.ranking-selected-area { border:1px solid currentColor; margin-top:12px; padding:10px 12px; }
+.ranking-selected-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+.ranking-selected-heading small { display:block; font-size:10px; letter-spacing:.09em; }
+.ranking-selected-heading button { background:transparent; color:inherit; border:1px solid currentColor; cursor:pointer; padding:2px 6px; font-size:17px; line-height:1; }
+.ranking-selected-heading h2, .ranking-impact h2 { font-size:16px; line-height:1.2; margin:4px 0 0; }
+.ranking-selected-source { opacity:.9; }
+.ranking-area-stats, .ranking-impact-groups { list-style:none; margin:8px 0 0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr)); gap:6px; }
+.ranking-area-stats li, .ranking-impact-groups li { border-top:1px solid currentColor; padding:5px 0; font-size:11px; line-height:1.35; }
+.ranking-impact-groups span { display:block; }
+.ranking-impact { margin-top:12px; }
+.ranking-profile-method { font-size:11px; }
+.ranking-profile-method summary { cursor:pointer; text-decoration:underline; }
+.ranking-results.story-columns .ranking-story-panel th { overflow-wrap:normal; }
+.ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(1),
+.ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(2),
+.ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(4) { width:80px; }
+.ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(3) { width:27%; }
