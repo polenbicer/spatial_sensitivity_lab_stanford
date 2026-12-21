@@ -1,5 +1,10 @@
-import { redirect } from 'next/navigation';
+import RankingExplorer from './ranking-explorer';
+
+export const metadata = {
+  title: 'Rankings | Spatial Sensitivity Lab',
+  description: 'Compare urban cooling priorities and rank changes alongside the neighbourhood map.',
+};
 
 export default function RankingsPage() {
-  redirect('/priority-stories.html?view=rankings');
+  return <RankingExplorer />;
 }

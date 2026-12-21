@@ -3929,3 +3929,27 @@ button.cell-link { border:0; padding:0; background:transparent; text-align:left;
 .thesis-maps figcaption { display:grid; gap:6px; margin-top:10px; }
 .thesis-maps figcaption span { font-size:14px; line-height:1.5; }
 @media (max-width:800px) { .thesis-maps { grid-template-columns:1fr; } }
+
+/* Keep the existing Rankings map. Make the default table explain the comparison. */
+.ranking-comparison-label { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.ranking-comparison-label label { font-size:12px; }
+.ranking-comparison-label select { color:inherit; background:var(--paper); border:1px solid currentColor; padding:6px; max-width:100%; font:inherit; font-size:12px; }
+.ranking-story-controls { padding:12px; border-bottom:1px solid currentColor; background:var(--paper); }
+.ranking-story-controls p { font-size:12px; line-height:1.45; margin:8px 0 0; max-width:72ch; }
+.ranking-story-filters { display:flex; flex-wrap:wrap; gap:6px; }
+.ranking-story-filters button { background:var(--paper); color:inherit; border:1px solid currentColor; padding:5px 8px; cursor:pointer; font-size:12px; }
+.ranking-story-filters button[aria-pressed=true] { background:#172274; color:#fff; border-color:#172274; }
+.ranking-story-filters button span { font-variant-numeric:tabular-nums; margin-left:3px; }
+.ranking-results.story-columns .ranking-story-panel table { width:100%; min-width:540px; table-layout:fixed; }
+.ranking-results.story-columns .ranking-story-panel :is(th,td) { white-space:normal; overflow-wrap:anywhere; }
+.ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(1),
+.ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(2),
+.ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(4) { width:68px; min-width:0; max-width:none; }
+.ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(3) { width:32%; }
+.ranking-story-panel .ranking-area-link { text-align:left; white-space:normal; }
+.ranking-story-panel .ranking-gap-reason { display:block; font-size:11px; margin-top:3px; }
+@media print { .ranking-story-controls, .ranking-comparison-label select { display:none; } }
+
+.ranking-coverage-note { margin:10px 0 0; border-top:1px solid currentColor; padding-top:8px; font-size:12px; }
+.ranking-coverage-note summary { cursor:pointer; }
+.ranking-coverage-note ul { margin:8px 0 0; padding-left:20px; }

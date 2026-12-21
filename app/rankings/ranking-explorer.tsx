@@ -9,6 +9,15 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 type City = "Amsterdam" | "Brussels";
 
 type ViewMode = "neighbourhoods" | "cells";
+type MovementFilter = "all" | "up" | "down" | "unranked";
+
+const MOVEMENT_FILTERS: ReadonlyArray<{value: MovementFilter; title: string}> = [
+  {value: "all", title: "All areas"},
+  {value: "up", title: "Move up"},
+  {value: "down", title: "Move down"},
+  {value: "unranked", title: "Not ranked"},
+];
+
 type Feature = { properties: Record<string, string | number | null> };
 type Collection = { features: Feature[] };
 type NeighbourhoodRow = {
@@ -159,7 +168,7 @@ function RankingMap({
         ? "/data/neighbourhood_priority.geojson"
         : "/data/grid_priority.geojson";
     setHtml(
-      `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><style>html,body,#map{height:100%;margin:0}.leaflet-container{background:#dbe3df;font:13px Arial}.leaflet-popup-content-wrapper,.leaflet-popup-tip{border-radius:0}</style></head><body><div id="map"></div><script>const bands=${JSON.stringify(PRIORITY_BANDS)};const cellLabels=${JSON.stringify(Object.fromEntries(cellLabels))};const city=${JSON.stringify(city)},field=${JSON.stringify(scenario)},selected=${JSON.stringify(selected)},view=${JSON.stringify(view)};const map=L.map('map',{zoomSnap:.25});const legend=L.control({position:'bottomright'});legend.onAdd=()=>{const d=L.DomUtil.create('div');d.innerHTML=${JSON.stringify(PRIORITY_LEGEND)};return d};legend.addTo(map);L.control.scale({imperial:false}).addTo(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19,opacity:.55}).addTo(map);fetch('${source}').then(r=>r.json()).then(data=>{const layer=L.geoJSON(data,{filter:f=>f.properties.city===city,style:f=>{const p=f.properties,v=p[field],id=view==='neighbourhoods'?p.id:p.grid_id,c=v==null?'#777777':(bands.find(b=>v<b.max)||bands[bands.length-1]).colour;return{fillColor:c,fillOpacity:v==null?.4:.92,color:id===selected?'#111':'rgba(30,30,30,.55)',weight:id===selected?4:view==='neighbourhoods'?1.1:.45,dashArray:p.ranking_eligible===false?'5 4':null}},onEachFeature:(f,l)=>{const p=f.properties,id=view==='neighbourhoods'?p.id:p.grid_id,name=cellLabels[id]||p.neighbourhood_name||'Boundary cell';l.bindTooltip(name,{permanent:id===selected,direction:'top',sticky:id!==selected});l.on('click',()=>parent.postMessage({type:'ranking-select',id},'*'))}}).addTo(map);if(layer.getBounds().isValid()){const fit=()=>{map.invalidateSize({pan:false});map.fitBounds(layer.getBounds(),{padding:[20,20],animate:false})};requestAnimationFrame(fit);new ResizeObserver(fit).observe(document.getElementById('map'))}});</script></body></html>`,
+      `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/vendor/leaflet/leaflet.css"><script src="/vendor/leaflet/leaflet.js"></script><style>html,body,#map{height:100%;margin:0}.leaflet-container{background:#dbe3df;font:13px Arial}.leaflet-popup-content-wrapper,.leaflet-popup-tip{border-radius:0}</style></head><body><div id="map"></div><script>const bands=${JSON.stringify(PRIORITY_BANDS)};const cellLabels=${JSON.stringify(Object.fromEntries(cellLabels))};const city=${JSON.stringify(city)},field=${JSON.stringify(scenario)},selected=${JSON.stringify(selected)},view=${JSON.stringify(view)};const map=L.map('map',{zoomSnap:.25});const legend=L.control({position:'bottomright'});legend.onAdd=()=>{const d=L.DomUtil.create('div');d.innerHTML=${JSON.stringify(PRIORITY_LEGEND)};return d};legend.addTo(map);L.control.scale({imperial:false}).addTo(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19,opacity:.55}).addTo(map);fetch('${source}').then(r=>r.json()).then(data=>{const layer=L.geoJSON(data,{filter:f=>f.properties.city===city,style:f=>{const p=f.properties,v=p[field],id=view==='neighbourhoods'?p.id:p.grid_id,c=v==null?'#777777':(bands.find(b=>v<b.max)||bands[bands.length-1]).colour;return{fillColor:c,fillOpacity:v==null?.4:.92,color:id===selected?'#111':'rgba(30,30,30,.55)',weight:id===selected?4:view==='neighbourhoods'?1.1:.45,dashArray:p.ranking_eligible===false?'5 4':null}},onEachFeature:(f,l)=>{const p=f.properties,id=view==='neighbourhoods'?p.id:p.grid_id,name=cellLabels[id]||p.neighbourhood_name||'Boundary cell';l.bindTooltip(name,{permanent:id===selected,direction:'top',sticky:id!==selected});l.on('click',()=>parent.postMessage({type:'ranking-select',id},'*'))}}).addTo(map);if(layer.getBounds().isValid()){const fit=()=>{map.invalidateSize({pan:false});map.fitBounds(layer.getBounds(),{padding:[20,20],animate:false})};requestAnimationFrame(fit);new ResizeObserver(fit).observe(document.getElementById('map'))}});</script></body></html>`,
     );
   }, [city, scenario, view, selected, cellLabels]);
   useEffect(() => {
@@ -179,6 +188,7 @@ export default function RankingExplorer() {
     [city, setCity] = useState<City>("Amsterdam"),
     [scenario, setScenario] = useState<Scenario>("priority_balanced"),
     [comparison, setComparison] = useState<Scenario>("priority_income_led"),
+    [movementFilter, setMovementFilter] = useState<MovementFilter>("all"),
     [view, setView] = useState<ViewMode>("neighbourhoods"),
     [showDetails, setShowDetails] = useState(false),
     [query, setQuery] = useState(""),
@@ -275,17 +285,32 @@ export default function RankingExplorer() {
         ),
     [cityCells, scenario, q, cellLabels],
   );
-  const chooseScenario = (next: Scenario) => {
-    if (next !== scenario) {
-      setComparison(scenario);
-      setScenario(next);
-    }
-  };
+  const chooseScenario = (next: Scenario) => setScenario(next);
+  const movementCounts: Record<MovementFilter, number> = {all: neighbourhoodRows.length, up: 0, down: 0, unranked: 0};
+  for (const row of neighbourhoodRows) {
+    const delta = neighbourhoodMovement.get(row.id);
+    if (!row.rankingEligible) movementCounts.unranked++;
+    else if (delta != null && delta > 0) movementCounts.up++;
+    else if (delta != null && delta < 0) movementCounts.down++;
+  }
+  const storyRows = neighbourhoodRows.filter((row) => {
+    const delta = neighbourhoodMovement.get(row.id) ?? 0;
+    return movementFilter === "all" ||
+      (movementFilter === "unranked" && !row.rankingEligible) ||
+      (movementFilter === "up" && delta > 0) ||
+      (movementFilter === "down" && delta < 0);
+  });
   const count =
     view === "neighbourhoods"
       ? currentSummaries.filter((r) => r.rankingEligible).length
       : cellRanks.size;
   const excludedNeighbourhoodCount = currentSummaries.filter((r) => !r.rankingEligible).length;
+  // Grouped population totals only. No private workbook or neighbourhood counts
+  // are sent to the browser. Applies to this specific frozen Brussels model.
+  const showBrusselsCoverage = city === "Brussels" &&
+    currentSummaries.length === 145 && excludedNeighbourhoodCount === 29 &&
+    cityNeighbourhoods.filter(r => !r.ranking_eligible && r.model_status === "income_not_published").length === 27 &&
+    cityNeighbourhoods.filter(r => !r.ranking_eligible && r.model_status === "unresolved_green_inventory").length === 2;
   const downloadCsv = () => {
     const head =
       view === "neighbourhoods"
@@ -421,6 +446,7 @@ export default function RankingExplorer() {
                 setView("neighbourhoods");
                 setComparison("priority_income_led");
                 setQuery("");
+                setMovementFilter("all");
                 setSelected("");
               }}
             >
@@ -454,12 +480,17 @@ export default function RankingExplorer() {
         <strong>{scenario === "priority_balanced" ? "⅓ / ⅓ / ⅓" : SCENARIO_WEIGHTS[scenario as keyof typeof SCENARIO_WEIGHTS]?.map(weight => `${Math.round(weight * 100)}%`).join(" / ")}</strong>
       </div>
       <div className="ranking-toolbar">
-        <p>#1 = highest model priority · rank change vs {SCENARIOS[comparison].title}</p>
+        <div className="ranking-comparison-label">
+          <label htmlFor="ranking-reference">Compare {SCENARIOS[scenario].title} against</label>
+          <select id="ranking-reference" value={comparison} onChange={(event) => setComparison(event.target.value as Scenario)}>
+            {PRIMARY_SCENARIOS.map((entry) => <option key={entry} value={entry}>{SCENARIOS[entry].title}</option>)}
+          </select>
+        </div>
         <button type="button" aria-pressed={showDetails} onClick={() => setShowDetails(!showDetails)}>
           {showDetails ? "Hide detailed columns" : "Show detailed columns"}
         </button>
       </div>
-      <section className={`ranking-results ${view} ${showDetails ? "show-details" : "summary-columns"}`}>
+      <section className={`ranking-results ${view} ${showDetails ? "show-details" : view === "neighbourhoods" ? "story-columns" : "summary-columns"}`}>
         {data && neighbourhoodData && (
           <RankingMap
             city={city}
@@ -474,6 +505,61 @@ export default function RankingExplorer() {
           <div className="ranking-status error">{error}</div>
         ) : !data || !neighbourhoodData ? (
           <div className="ranking-status">Loading full city ranking…</div>
+        ) : view === "neighbourhoods" && !showDetails ? (
+          <div className="full-table ranking-story-panel">
+            <div className="ranking-story-controls">
+              <div className="ranking-story-filters" role="group" aria-label="Filter by model rank movement">
+                {MOVEMENT_FILTERS.map(({value, title}) => (
+                  <button type="button" key={value} aria-pressed={movementFilter === value} onClick={() => setMovementFilter(value)}>
+                    {title} <span>{movementCounts[value]}</span>
+                  </button>
+                ))}
+              </div>
+              <p>Rank 1 means highest model priority. Earlier or later means when an area would be considered if this order were used, not a change in cooling or funding.</p>
+              <p>The model does not show who can reach shade, including outdoor workers or people with limited mobility. No rank does not mean low need.</p>
+              {showBrusselsCoverage && (
+                <details className="ranking-coverage-note" open={movementFilter === "unranked"}>
+                  <summary><b>19,023 recorded residents</b> across the 29 areas without a rank</summary>
+                  <ul>
+                    <li><b>7,982 residents</b> across 27 areas without published income.</li>
+                    <li><b>11,041 residents</b> across 2 areas with incomplete public-green data.</li>
+                  </ul>
+                  <p>Grouped neighbourhood population totals supplied alongside the 2023 Brussels income extract. The population column has no stated reference date. These are residents of areas left unranked by this model, not people excluded from an income calculation.</p>
+                </details>
+              )}
+            </div>
+            <table aria-label="Neighbourhood ranks and what changes">
+              <thead>
+                <tr>
+                  <th scope="col">Priority rank</th>
+                  <th scope="col">Rank change</th>
+                  <th scope="col">Neighbourhood</th>
+                  <th scope="col">Reference rank</th>
+                  <th scope="col">What changes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {storyRows.map((row) => {
+                  const delta = neighbourhoodMovement.get(row.id);
+                  const text = !row.rankingEligible
+                    ? row.incomeEur == null ? "Income not published" : "Another required input is incomplete"
+                    : delta == null ? "No comparable rank" : delta > 0 ? "Would be considered earlier" : delta < 0 ? "Would be considered later" : "Same place in the model order";
+                  return (
+                    <tr key={row.id} className={`${selected === row.id ? "selected " : ""}${row.rankingEligible ? "" : "limited"}`} onClick={() => setSelected(row.id)}>
+                      <td>{summaryRanks.get(row.id) ?? "—"}</td>
+                      <td className={delta != null && delta > 0 ? "up" : delta != null && delta < 0 ? "down" : "same"}>
+                        {delta == null ? "—" : delta > 0 ? `+${delta}` : String(delta)}
+                      </td>
+                      <td><button type="button" className="cell-link ranking-area-link" onClick={() => setSelected(row.id)} aria-pressed={selected === row.id}>{row.name}</button></td>
+                      <td>{previousSummaryRanks.get(row.id) ?? "—"}</td>
+                      <td><b>{row.rankingEligible ? text : "Not ranked"}</b>{!row.rankingEligible && <small className="ranking-gap-reason">{text}</small>}</td>
+                    </tr>
+                  );
+                })}
+                {!storyRows.length && <tr><td colSpan={5}>No neighbourhoods match these filters.</td></tr>}
+              </tbody>
+            </table>
+          </div>
         ) : view === "neighbourhoods" ? (
           <div className="full-table">
             <table>
