@@ -4051,3 +4051,39 @@ button.cell-link { border:0; padding:0; background:transparent; text-align:left;
 .ranking-voice-secondary { font-size:11px; margin-top:8px; }
 .ranking-voice-secondary summary { cursor:pointer; }
 @media(max-width:600px){.ranking-focus-toolbar a {margin-left:0}.ranking-focus-numbers{gap:13px}.ranking-rank-line{grid-template-columns: minmax(75px,1fr) minmax(30px,.8fr) 38px;gap:6px}}
+
+/* Stanford ranking: direct-label charts, grounded in existing ink and paper. */
+.ranking-impact { margin: 16px 0 12px; }
+.ranking-story-controls .ranking-chart-comparison { margin: 4px 0 13px; font-size: 12px; }
+.ranking-impact-totals { display: flex; gap: 30px; border-bottom: 1px solid currentColor; padding: 2px 0 12px; margin-bottom: 10px; }
+.ranking-impact-totals > div { display: flex; flex-direction: column; gap: 3px; }
+.ranking-impact-totals b { font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
+.ranking-impact-totals span { font-size: 12px; line-height: 1.2; }
+.impact-exits { color: #a51b2c; }
+.ranking-distribution { display: grid; gap: 0; }
+.ranking-distribution-head, .ranking-distribution-row { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(42px,1.2fr) 36px 36px; align-items: center; gap: 8px; }
+.ranking-distribution-head { font-size: 10px; font-weight: 600; padding-bottom: 6px; border-bottom: 1px solid currentColor; }
+.ranking-distribution-head > :nth-child(n+3) { text-align: right; }
+.ranking-distribution-row { padding: 8px 0; border-bottom: 1px solid rgba(23,34,116,.15); }
+.distribution-label { min-width: 0; }
+.distribution-label strong { display: block; font-size: 12px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+.distribution-label small { display: block; margin-top: 2px; font-size: 10px; line-height: 1.25; }
+.distribution-bar { height: 12px; display: flex; background: rgba(23,34,116,.07); }
+.distribution-bar span { display: block; height: 100%; }
+.distribution-stay, .distribution-key i { background: var(--ink); }
+.distribution-leave, .distribution-key .distribution-leave-key { background: #a51b2c; }
+.distribution-value { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+.distribution-key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 10px; margin: 8px 0 1px; }
+.distribution-key > span { display: inline-flex; gap: 5px; align-items: center; }
+.distribution-key i, .ranking-unranked-legend i { width: 9px; height: 9px; flex: 0 0 9px; display: inline-block; }
+.ranking-story-controls .ranking-chart-note { color: var(--ink); font-size: 10.5px; line-height: 1.4; margin: 8px 0 0; max-width: 68ch; }
+.ranking-coverage-note > summary { font-size: 12px; line-height: 1.4; padding: 3px 0; }
+.ranking-unranked-chart { margin: 10px 0 2px; }
+.ranking-unranked-bar { height: 30px; display: flex; width: 100%; }
+.ranking-unranked-bar > span { display: flex; align-items: center; justify-content: center; color: var(--paper); background: var(--ink); font-variant-numeric: tabular-nums; font-size: 13px; }
+.ranking-unranked-bar > span + span { background: #686969; }
+.ranking-unranked-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.ranking-unranked-legend > div { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; line-height: 1.3; }
+.ranking-unranked-legend i { background: var(--ink); margin-top: 2px; }
+.ranking-unranked-legend > div + div i { background: #686969; }
+@media (max-width: 480px) { .ranking-distribution-head, .ranking-distribution-row { grid-template-columns: minmax(0,1.55fr) minmax(35px,1fr) 28px 30px; gap: 5px; } .distribution-label strong { font-size: 11px; } .distribution-label small { font-size: 10px; } .ranking-impact-totals { gap: 24px; } .ranking-impact-totals b { font-size: 28px; } }

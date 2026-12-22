@@ -405,6 +405,8 @@ export default function RankingExplorer() {
     const sum=counts.length && counts.every(v=>v!=null) ? counts.reduce<number>((a,v)=>a+(v??0),0) : null;
     return {falling:falling.length,leaving:leaving.length,available:shared.some(r=>signals(r)[i].detail!=null),population:sum};
   });
+  const visibleProfiles = flagCounts.map((count,i)=>({ ...count, label:groupLabels[i], key:groupKeys[i], index:i })).filter(p=>p.available);
+  const chartMax = Math.max(1,...visibleProfiles.map(p=>p.falling));
   const selectedGroupIndex=groupKeys.indexOf(equityGroup);
   const matchesGroup=(row:Summary)=>selectedGroupIndex<0||signals(row)[selectedGroupIndex].flagged;
   const selectedSummary = currentSummaries.find(r => r.id === selected);
@@ -435,7 +437,7 @@ export default function RankingExplorer() {
     const w=window.open("","_blank");if(!w)return;
     const weights=(s:Scenario)=>SCENARIO_WEIGHTS[s as keyof typeof SCENARIO_WEIGHTS]?.map(x=>Math.round(x*100)+"%").join(" / ")||"Equal thirds";
     const tr=(label:string,value:unknown)=>"<tr><th>"+escapeHtml(label)+"</th><td>"+escapeHtml(value)+"</td></tr>";
-    const profile=flagCounts.map((f,i)=>tr(groupLabels[i],f.available?f.falling+" fall · "+f.leaving+" leave top 20%":"No data")).join("");
+    const profile=visibleProfiles.map(f=>tr(f.label,f.falling+" move down · "+f.leaving+" leave top 20%")).join("");
     const examples=left.slice(0,8).map(x=>escapeHtml(x.name)+" ("+previousSummaryRanks.get(x.id)+" → "+summaryRanks.get(x.id)+")").join("; ");
     w.document.write("<!doctype html><html><head><title>Decision Receipt</title><style>@page{size:A4;margin:13mm}body{font:12px Arial;color:#172274;max-width:760px;margin:auto}h1{font-size:30px;margin:6px 0}h2{font-size:15px;margin-top:16px;border-bottom:1px solid;padding-bottom:4px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:5px;border-bottom:1px solid #999;vertical-align:top}th{width:45%}p{line-height:1.35;white-space:pre-wrap}small{font-size:10px}</style></head><body><small>SPATIAL SENSITIVITY LAB · RESEARCH DEMONSTRATOR</small><h1>Decision Receipt</h1><p>"+escapeHtml(cityLabel(city))+" · "+escapeHtml(new Date().toISOString().slice(0,10))+"</p><table>"+tr("Reference",SCENARIOS[comparison].title+" · "+weights(comparison))+tr("Selected policy",SCENARIOS[scenario].title+" · "+weights(scenario))+tr("Weight order","Temperature / green deficit / lower income")+tr("Moves down / leaves shortlist",movers.length+" / "+left.length)+tr("Not ranked",currentSummaries.filter(r=>!r.rankingEligible).length+(city==="Brussels"?" areas · 19,023 recorded residents":" areas"))+"</table><h2>Distribution checks</h2><table>"+profile+"</table><p>Examples leaving shortlist: "+(examples||"None")+"</p><h2>What this choice prioritises</h2><p>"+escapeHtml(SCENARIOS[scenario].note)+"</p><p>"+escapeHtml(decisionExplanation())+"</p><p>First 20 ranks: "+topEntered.length+" enter, "+topLeft.length+" leave (ties included).</p><small>Area-level diagnostic; not measured individual benefit or a funding allocation. The top 20% shortlist is illustrative. Groups may overlap; demographic figures do not represent community preferences. Community Voice entries are local pilot data, not survey findings.</small></body></html>");w.document.close();w.focus();setTimeout(()=>w.print(),200);
   };
@@ -743,37 +745,47 @@ export default function RankingExplorer() {
                   ) : (
                     <>
                       <p><b>#{previousSummaryRanks.get(selectedSummary.id) ?? "—"} → #{summaryRanks.get(selectedSummary.id) ?? "—"}</b> · {SCENARIOS[comparison].title} → {SCENARIOS[scenario].title}{leftShortlist.has(selectedSummary.id) ? " · Leaves the top-20% shortlist" : ""}</p>
-                      <ul className="ranking-area-stats">{signals(selectedSummary).map(x => <li key={x.label}><b>{x.detail ?? "Not available"}</b> {x.label === "Lower median income" ? "Median income" : x.label}</li>)}</ul>
+                      <ul className="ranking-area-stats">{signals(selectedSummary).filter(x=>x.detail!=null).map(x => <li key={x.label}><b>{x.detail}</b> {x.label === "Lower median income" ? "Median income" : x.label}</li>)}</ul>
                     </>
                   )}
                 </section>
               )}
               {mapFocus==="all"&&!voiceOpen&&<div className="ranking-equity-select"><label htmlFor="equity-group">Equity lens · filter by area profile</label><select id="equity-group" value={equityGroup} onChange={e=>{setEquityGroup(e.target.value);setMovementFilter("all");}}>
-                <option value="all">All profiles</option>{groupKeys.map((k,i)=><option key={k} value={k} disabled={!flagCounts[i].available}>{groupLabels[i]}{flagCounts[i].available?"":" (no data)"}</option>)}
+                <option value="all">All profiles</option>{visibleProfiles.map(p=><option key={p.key} value={p.key}>{p.label}</option>)}
               </select></div>}
               {scenario !== comparison && shared.length > 0 && movementFilter !== "unranked" && mapFocus==="all" && !voiceOpen && (
                 <section className="ranking-impact" aria-label="Who might be left behind">
                   <h2>Who might be left behind?</h2>
-                  <p>{decisionExplanation()}</p>
-                  <details className="ranking-profile-method"><summary>See distribution by group</summary><ul className="ranking-impact-groups">
-                    {groupLabels.map((label,i)=><li key={label}><b>{label}</b>{flagCounts[i].available?<><span>{flagCounts[i].falling} fall · {flagCounts[i].leaving} leave shortlist</span>{flagCounts[i].population!=null&&<span>≈{nfmt.format(flagCounts[i].population!)} {i===3?"households":"residents"} in falling flagged areas</span>}</>:<span>Comparable data unavailable</span>}</li>)}
-                  </ul></details>
-                  <details className="ranking-profile-method">
-                    <summary>What these comparisons can tell us</summary>
-                    <p>Counts are neighbourhoods, not individuals. Flags mark the lowest quarter by median income or highest quarter by group share among comparable neighbourhoods with data, including ties. Counts of group members use public 2025 CBS counts or rounded estimates from 2025 IBSA shares and denominators (indicators 2259, 2316, 2379); overlapping groups cannot be added. Born abroad is not citizenship, migrant status, or assumed vulnerability; comparable Brussels data unavailable. A flag signals contextual needs to investigate, not individual harm. Age comes from 2025 {city === "Brussels" ? <><a href="https://monitoringdesquartiers.brussels/Indicator/IndicatorPage/2204?GeoEntity=2&Year=2025">IBSA under-3</a> and <a href="https://monitoringdesquartiers.brussels/Indicator/IndicatorPage/2333?GeoEntity=2&Year=2025">65+</a> indicators</> : <a href="https://opendata.cbs.nl/statline/#/CBS/nl/dataset/86165NED">CBS neighbourhood statistics</a>}; it does not enter the ranking. The income flag is about an area’s median, not a count of low-income residents. Missing values are not counted. This does not predict who will lose cooling or funding. <a href="/data/ranking-equity-method.md">Data notes</a>.</p>
-                  </details>
+                  <p className="ranking-chart-comparison">{SCENARIOS[comparison].title} → <b>{SCENARIOS[scenario].title}</b></p>
+                  <div className="ranking-impact-totals" aria-label="Neighbourhood movement">
+                    <div><b>{movers.length}</b><span>Move down</span></div>
+                    <div className="impact-exits"><b>{left.length}</b><span>Leave top 20%</span></div>
+                  </div>
+                  {visibleProfiles.length>0&&<div className="ranking-distribution" role="group" aria-label="Neighbourhood movement by area profile">
+                    <div className="ranking-distribution-head"><span>Area profile</span><span className="distribution-axis">Neighbourhoods</span><span>Down</span><span className="impact-exits">Leave</span></div>
+                    {visibleProfiles.map(p=><div className="ranking-distribution-row" key={p.key}>
+                      <div className="distribution-label"><strong>{p.label}</strong>{p.population!=null&&<small>≈{nfmt.format(p.population)} {p.index===3?"households":p.index===1?"children":p.index===2?"older residents":"people"}</small>}</div>
+                      <div className="distribution-bar" role="img" aria-label={p.falling+" move down; "+p.leaving+" of these leave the top 20%"}>
+                        <span className="distribution-stay" style={{width:100*(p.falling-p.leaving)/chartMax+"%"}}/><span className="distribution-leave" style={{width:100*p.leaving/chartMax+"%"}}/>
+                      </div>
+                      <b className="distribution-value">{p.falling}</b><b className="distribution-value impact-exits">{p.leaving}</b>
+                    </div>)}
+                    <div className="distribution-key"><span><i/>Move down without leaving shortlist</span><span><i className="distribution-leave-key"/>Leave top 20%</span></div>
+                  </div>}
+                  <p className="ranking-chart-note">Counts refer to neighbourhoods; groups can overlap. Population figures describe these areas, not measured harm. <a href="/data/ranking-equity-method.md">Data notes ↗</a></p>
                 </section>
               )}
               {scenario === comparison && mapFocus==="all" && !voiceOpen && <p>Choose a different reference to see which neighbourhoods move down.</p>}
               {showBrusselsCoverage && !voiceOpen && (
                 <details className="ranking-coverage-note">
-                  <summary>Region-wide context · 29 unranked areas (expand)</summary>
-                  <ul>
-                    <li><b>19,023 recorded residents</b> across all unranked areas.</li>
-                    <li><b>7,982 residents</b> across 27 areas without published income.</li>
-                    <li><b>11,041 residents</b> across 2 areas with incomplete public-green data.</li>
-                  </ul>
-                  <p>Grouped neighbourhood population totals supplied alongside the 2023 Brussels income extract. The population column has no stated reference date. These are residents of areas left unranked by this model, not people excluded from an income calculation.</p>
+                  <summary><b>19,023 residents</b> · 29 unranked areas</summary>
+                  <div className="ranking-unranked-chart" role="group" aria-label="Recorded residents in unranked Brussels areas by reason">
+                    <div className="ranking-unranked-bar" role="img" aria-label="7,982 residents in 27 areas without published income; 11,041 residents in 2 areas with incomplete green data">
+                      <span style={{width:7982/19023*100+"%"}}><b>7,982</b></span><span style={{width:11041/19023*100+"%"}}><b>11,041</b></span>
+                    </div>
+                    <div className="ranking-unranked-legend"><div><i/><span><b>27 areas</b><br/>Income not published</span></div><div><i/><span><b>2 areas</b><br/>Incomplete green data</span></div></div>
+                    <p className="ranking-chart-note">Recorded residents of unranked areas, not people excluded from an income calculation. <a href="/data/ranking-equity-method.md">Source ↗</a></p>
+                  </div>
                 </details>
               )}
             </div>
