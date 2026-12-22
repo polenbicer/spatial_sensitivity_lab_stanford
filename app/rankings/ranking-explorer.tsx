@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 type City = "Amsterdam" | "Brussels";
 
 type ViewMode = "neighbourhoods" | "cells";
+type MapFocus = "all" | "top" | "unranked";
 type MovementFilter = "all" | "up" | "down" | "shortlist" | "unranked";
 type AgeOverlay = Record<string, [number | null, number | null]>;
 type GroupData = Record<string, {population:number|null;children:number|null;older:number|null;soloShare:number|null;soloCount:number|null;bornAbroadShare:number|null;bornAbroad:number|null}>;
@@ -188,7 +189,7 @@ function RankingMap({
   view,
   selected,
   onSelect,
-  cellLabels, pins, draftPoint, lensIds,
+  cellLabels, pins, draftPoint, lensIds, focus, enteredIds, leftIds,
 }: {
   city: City;
   scenario: Scenario;
@@ -198,21 +199,24 @@ function RankingMap({
   cellLabels: Map<string, string>;
   pins: VoiceNote[];
   lensIds: string[] | null;
+  focus: MapFocus;
+  enteredIds: string[];
+  leftIds: string[];
   draftPoint: Point | null;
 }) {
   const [html, setHtml] = useState("");
   const frame = useRef<HTMLIFrameElement>(null);
-  const stateRef = useRef({selected,pins,draftPoint,lensIds});
-  stateRef.current={selected,pins,draftPoint,lensIds};
+  const stateRef = useRef({selected,pins,draftPoint,lensIds,focus,enteredIds,leftIds});
+  stateRef.current={selected,pins,draftPoint,lensIds,focus,enteredIds,leftIds};
   const syncMap=()=>frame.current?.contentWindow?.postMessage({type:"ranking-state",...stateRef.current},"*");
-  useEffect(syncMap,[selected,pins,draftPoint,lensIds]);
+  useEffect(syncMap,[selected,pins,draftPoint,lensIds,focus,enteredIds,leftIds]);
   useEffect(() => {
     const source =
       view === "neighbourhoods"
         ? "/data/neighbourhood_priority.geojson"
         : "/data/grid_priority.geojson";
     setHtml(
-      `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/vendor/leaflet/leaflet.css"><script src="/vendor/leaflet/leaflet.js"></script><style>html,body,#map{height:100%;margin:0}.leaflet-container{background:#dbe3df;font:13px Arial}.leaflet-popup-content-wrapper,.leaflet-popup-tip{border-radius:0}</style></head><body><div id="map"></div><script>const bands=${JSON.stringify(PRIORITY_BANDS)};const cellLabels=${JSON.stringify(Object.fromEntries(cellLabels))};const city=${JSON.stringify(city)},field=${JSON.stringify(scenario)},view=${JSON.stringify(view)};let selected=${JSON.stringify(selected)},lens=null;const map=L.map('map',{zoomSnap:.25});const legend=L.control({position:'bottomright'});legend.onAdd=()=>{const d=L.DomUtil.create('div');d.innerHTML=${JSON.stringify(PRIORITY_LEGEND)};return d};legend.addTo(map);L.control.scale({imperial:false}).addTo(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19,opacity:.55}).addTo(map);fetch('${source}').then(r=>r.json()).then(data=>{const layer=L.geoJSON(data,{filter:f=>f.properties.city===city,style:f=>{const p=f.properties,v=p[field],id=view==='neighbourhoods'?p.id:p.grid_id,c=v==null?'#777777':(bands.find(b=>v<b.max)||bands[bands.length-1]).colour;return{fillColor:c,fillOpacity:lens&&!lens.has(id)?(id===selected?.45:.13):v==null?.4:.92,color:id===selected?'#111':'rgba(30,30,30,.55)',weight:id===selected?4:view==='neighbourhoods'?1.1:.45,dashArray:p.ranking_eligible===false?'5 4':null}},onEachFeature:(f,l)=>{const p=f.properties,id=view==='neighbourhoods'?p.id:p.grid_id,name=cellLabels[id]||p.neighbourhood_name||'Boundary cell';l.bindTooltip(name,{permanent:id===selected,direction:'top',sticky:id!==selected});l.on('click',e=>parent.postMessage({type:'ranking-select',id,point:{lat:e.latlng.lat,lng:e.latlng.lng}},'*'))}}).addTo(map);const markers=L.layerGroup().addTo(map);function update(s){selected=s.selected;lens=Array.isArray(s.lensIds)?new Set(s.lensIds):null;layer.setStyle(layer.options.style);layer.eachLayer(l=>{const p=l.feature.properties,id=view==='neighbourhoods'?p.id:p.grid_id; l.unbindTooltip(); l.bindTooltip(cellLabels[id]||p.neighbourhood_name||'Boundary cell',{permanent:id===selected,direction:'top',sticky:id!==selected})});markers.clearLayers();for(const n of(s.pins||[])){if(n.city!==city)continue;const m=L.circleMarker([n.lat,n.lng],{radius:6,color:'#14247b',fillColor:'#ffffff',fillOpacity:1,weight:2}).addTo(markers);const label=document.createElement('span');label.textContent='Pilot: '+n.need;m.bindTooltip(label)}if(s.draftPoint){L.circleMarker([s.draftPoint.lat,s.draftPoint.lng],{radius:7,color:'#14247b',fillColor:'#f5d774',fillOpacity:1,weight:2}).addTo(markers)}}window.addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='ranking-state')update(e.data)});parent.postMessage({type:'ranking-ready'},'*');if(layer.getBounds().isValid()){const fit=()=>{map.invalidateSize({pan:false});map.fitBounds(layer.getBounds(),{padding:[20,20],animate:false})};requestAnimationFrame(fit);new ResizeObserver(fit).observe(document.getElementById('map'))}});</script></body></html>`,
+      `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/vendor/leaflet/leaflet.css"><script src="/vendor/leaflet/leaflet.js"></script><style>html,body,#map{height:100%;margin:0}.leaflet-container{background:#dbe3df;font:13px Arial}.leaflet-popup-content-wrapper,.leaflet-popup-tip{border-radius:0}</style></head><body><div id="map"></div><script>const bands=${JSON.stringify(PRIORITY_BANDS)};const cellLabels=${JSON.stringify(Object.fromEntries(cellLabels))};const city=${JSON.stringify(city)},field=${JSON.stringify(scenario)},view=${JSON.stringify(view)};let selected=${JSON.stringify(selected)},lens=null,focus="all",entered=new Set(),left=new Set();const map=L.map('map',{zoomSnap:.25});let legendNode;const legend=L.control({position:'bottomright'});legend.onAdd=()=>{const d=L.DomUtil.create('div');legendNode=d;d.innerHTML=${JSON.stringify(PRIORITY_LEGEND)};return d};legend.addTo(map);L.control.scale({imperial:false}).addTo(map);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19,opacity:.55}).addTo(map);fetch('${source}').then(r=>r.json()).then(data=>{const layer=L.geoJSON(data,{filter:f=>f.properties.city===city,style:f=>{const p=f.properties,v=p[field],id=view==='neighbourhoods'?p.id:p.grid_id,c=v==null?'#777777':(bands.find(b=>v<b.max)||bands[bands.length-1]).colour;const dim=lens&&!lens.has(id),isNew=focus==='top'&&entered.has(id),isLeft=focus==='top'&&left.has(id);return{fillColor:focus!=='all'&&dim?'#e7e5df':focus==='unranked'?'#777777':c,fillOpacity:dim?(focus==='all'?(id===selected?.45:.13):.22):focus==='unranked'?.83:v==null?.4:.92,color:id===selected?'#111':isLeft?'#a51b2c':isNew?'#176443':dim?'rgba(75,75,75,.25)':'rgba(30,30,30,.55)',weight:id===selected?4:isLeft||isNew?3:view==='neighbourhoods'?1.1:.45,dashArray:isLeft?'5 4':p.ranking_eligible===false?'5 4':null}},onEachFeature:(f,l)=>{const p=f.properties,id=view==='neighbourhoods'?p.id:p.grid_id,name=cellLabels[id]||p.neighbourhood_name||'Boundary cell';l.bindTooltip(name,{permanent:id===selected,direction:'top',sticky:id!==selected});l.on('click',e=>parent.postMessage({type:'ranking-select',id,point:{lat:e.latlng.lat,lng:e.latlng.lng}},'*'))}}).addTo(map);const markers=L.layerGroup().addTo(map);function update(s){selected=s.selected;lens=Array.isArray(s.lensIds)?new Set(s.lensIds):null;focus=s.focus||"all";entered=new Set(s.enteredIds||[]);left=new Set(s.leftIds||[]);if(legendNode){legendNode.innerHTML=focus==='top'?'<div style="background:white;padding:8px;line-height:1.55;border:1px solid #999"><b>First 20 ranks</b><br>Colour: shortlisted<br><span style="color:#176443">Green outline: enters</span><br><span style="color:#a51b2c">Dashed red: leaves</span></div>':focus==='unranked'?'<div style="background:white;padding:8px;line-height:1.55;border:1px solid #999"><b>Who is invisible?</b><br>Dark grey: no rank<br>Muted: ranked areas</div>':${JSON.stringify(PRIORITY_LEGEND)}};layer.setStyle(layer.options.style);layer.eachLayer(l=>{const p=l.feature.properties,id=view==='neighbourhoods'?p.id:p.grid_id; l.unbindTooltip(); l.bindTooltip(cellLabels[id]||p.neighbourhood_name||'Boundary cell',{permanent:id===selected,direction:'top',sticky:id!==selected})});markers.clearLayers();for(const n of(s.pins||[])){if(n.city!==city)continue;const m=L.circleMarker([n.lat,n.lng],{radius:6,color:'#14247b',fillColor:'#ffffff',fillOpacity:1,weight:2}).addTo(markers);const label=document.createElement('span');label.textContent='Pilot: '+n.need;m.bindTooltip(label)}if(s.draftPoint){L.circleMarker([s.draftPoint.lat,s.draftPoint.lng],{radius:7,color:'#14247b',fillColor:'#f5d774',fillOpacity:1,weight:2}).addTo(markers)}}window.addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='ranking-state')update(e.data)});parent.postMessage({type:'ranking-ready'},'*');if(layer.getBounds().isValid()){const fit=()=>{map.invalidateSize({pan:false});map.fitBounds(layer.getBounds(),{padding:[20,20],animate:false})};requestAnimationFrame(fit);new ResizeObserver(fit).observe(document.getElementById('map'))}});</script></body></html>`,
     );
   }, [city, scenario, view, cellLabels]);
   useEffect(() => {
@@ -239,15 +243,13 @@ export default function RankingExplorer() {
     [groups, setGroups] = useState<GroupData>({}),
     [equityGroup, setEquityGroup] = useState("all"),
     [voiceOpen,setVoiceOpen]=useState(false),
+    [mapFocus,setMapFocus]=useState<MapFocus>("all"),
     [voiceNotes,setVoiceNotes]=useState<VoiceNote[]>([]),
     [draftPoint,setDraftPoint]=useState<(Point & {areaId:string})|null>(null),
     [voicePriority,setVoicePriority]=useState<VoicePriority>(""),
     [activeVoice,setActiveVoice]=useState<string>(""),
-    [need,setNeed]=useState(VOICE_NEEDS[0]),
+    [need,setNeed]=useState(""),
     [voiceStatus,setVoiceStatus]=useState(""),
-    [reason,setReason]=useState(""),
-    [concern,setConcern]=useState(""),
-    [mitigation,setMitigation]=useState(""),
     [incomeCoverage, setIncomeCoverage] = useState<IncomeCoverage>({}),
     [movementFilter, setMovementFilter] = useState<MovementFilter>("all"),
     [view, setView] = useState<ViewMode>("neighbourhoods"),
@@ -391,6 +393,17 @@ export default function RankingExplorer() {
   }).map(r => r.id));
   const movers = shared.filter(r => (neighbourhoodMovement.get(r.id) ?? 0) < 0);
   const left = shared.filter(r => leftShortlist.has(r.id));
+  const topIds = new Set([...summaryRanks].filter(([,rank])=>rank<=20).map(([id])=>id));
+  const referenceTop = new Set([...previousSummaryRanks].filter(([,rank])=>rank<=20).map(([id])=>id));
+  const topEntered=[...topIds].filter(id=>!referenceTop.has(id));
+  const topLeft=[...referenceTop].filter(id=>!topIds.has(id));
+  const unrankedIds=currentSummaries.filter(r=>!r.rankingEligible).map(r=>r.id);
+  const topLeftRows=currentSummaries.filter(r=>topLeft.includes(r.id));
+  const unrankedPop=city==="Brussels"&&unrankedIds.length===29?19023:unrankedIds.length&&unrankedIds.every(id=>groups[id]?.population!=null)?unrankedIds.reduce((sum,id)=>sum+(groups[id].population??0),0):null;
+  const chooseMapFocus=(next:MapFocus)=>{
+    setMapFocus(next);setEquityGroup("all");setQuery("");setShowDetails(false);setView("neighbourhoods");setMovementFilter(next==="unranked"?"unranked":"all");
+  };
+
   const groupCount=(r:Summary,i:number)=>{const g=groups[r.id];return i===1?g?.children:i===2?g?.older:i===3?g?.soloCount:i===4?g?.bornAbroad:null;};
   const flagCounts = groupKeys.map((_,i) => {
     const falling=movers.filter(r=>signals(r)[i].flagged), leaving=left.filter(r=>signals(r)[i].flagged);
@@ -408,30 +421,35 @@ export default function RankingExplorer() {
   const onMapSelect=(id:string,point?:Point)=>{
     const row=currentSummaries.find(r=>r.id===id); if(!row)return;
     setSelected(id); setShowDetails(false); setQuery(""); if(!row.rankingEligible)setEquityGroup("all");
-    setMovementFilter(row.rankingEligible?"all":"unranked");
-    if(voiceOpen&&point&&Number.isFinite(point.lat)&&Number.isFinite(point.lng)){setDraftPoint({lat:+point.lat.toFixed(5),lng:+point.lng.toFixed(5),areaId:row.id});setActiveVoice("");setVoiceStatus("");}
+    if(mapFocus!=="unranked")setMovementFilter(row.rankingEligible?"all":"unranked");
+    if(voiceOpen&&point&&Number.isFinite(point.lat)&&Number.isFinite(point.lng)){setDraftPoint({lat:+point.lat.toFixed(5),lng:+point.lng.toFixed(5),areaId:row.id});setActiveVoice("");setVoiceStatus("");}else if(voiceOpen){setDraftPoint(null);setActiveVoice("");}
     requestAnimationFrame(()=>{const panel=document.querySelector(".ranking-story-panel");panel?.scrollTo({top:0});const card=document.querySelector(".ranking-selected-area");if(!voiceOpen&&card&&card.getBoundingClientRect().top<0)card.scrollIntoView({block:"start"});});
   };
   const voiceCityNotes = voiceNotes.filter(n=>n.city===city);
   const resolveVoiceArea=(n:Pick<VoiceNote,"areaId"|"area">)=>currentSummaries.find(r=>n.areaId?r.id===n.areaId:r.name===n.area);
   const draftArea=draftPoint?currentSummaries.find(r=>r.id===draftPoint.areaId):undefined;
   const savedVoice=voiceCityNotes.find(n=>n.id===activeVoice);
-  const voiceArea=draftArea||(savedVoice?resolveVoiceArea(savedVoice):undefined);
-  const voiceNeed=draftArea?need:savedVoice?.need;
+  const voiceArea=draftArea||(savedVoice?resolveVoiceArea(savedVoice):selectedSummary);
+  const voiceNeed=savedVoice&&!draftArea?savedVoice.need:need;
   const voicePreference=VOICE_PRIORITIES.find(p=>p.value===(draftArea?voicePriority:savedVoice?.priority||""));
   const voiceCurrentRank=voiceArea?summaryRanks.get(voiceArea.id):undefined;
   const voiceReferenceRank=voiceArea?previousSummaryRanks.get(voiceArea.id):undefined;
   const voiceCut=Math.ceil(summaryRanks.size*.2);
   const voiceOutcome=(rank:number|undefined)=>rank==null?"Not ranked":rank<=voiceCut?"Inside top 20%":"Outside top 20%";
-  const preferenceScenario=voicePreference?.scenario;
+  const preferenceScenario=voicePreference?.scenario ?? (scenario==="priority_nature_deficit_led"?"priority_income_led":scenario==="priority_income_led"?"priority_nature_deficit_led":comparison===scenario?"priority_income_led":comparison);
   const preferenceRanks=preferenceScenario?rankMap(summarise(cityNeighbourhoods,preferenceScenario).filter(r=>r.rankingEligible)):null;
   const preferenceRank=voiceArea?preferenceRanks?.get(voiceArea.id):undefined;
-  const preferenceWeight=voicePreference?.index!=null?WEIGHTS[scenario]?.[voicePreference.index]:undefined;
+  const alternativeLabel=SCENARIOS[preferenceScenario].title;
+  const compactCoverage:Record<string,string>={"Trees near a playground":"Playground shade is not measured.","Shade at a market":"Market shade is not measured.","Shade at a bus stop":"Bus stop shade is not measured.","Cool public indoor space":"Access to cool indoor spaces is not measured.","Drinking water":"Access to drinking water is not measured.","Other public shade":"Shade at this place is not measured."};
+  const voicePopulation=voiceArea&&!voiceArea.rankingEligible?(city==="Brussels"?incomeCoverage[voiceArea.code]?.residents??groups[voiceArea.id]?.population:groups[voiceArea.id]?.population):null;
+  const voiceRankPos=(rank:number,size:number)=>Math.max(0,Math.min(100,(rank-1)/Math.max(1,size-1)*100));
+  const decisionExplanation=()=>scenario===comparison?"Choose two different policies to see the trade-off.":`${SCENARIOS[scenario].title} moves ${movers.length} neighbourhoods later than ${SCENARIOS[comparison].title.toLowerCase()}. ${left.length} leave the top 20% shortlist.${flagCounts[0].available&&flagCounts[0].leaving>0?` Of those, ${flagCounts[0].leaving} have lower median income.`:""}${flagCounts[1].available&&flagCounts[1].leaving>0?` ${flagCounts[1].leaving} have a high share of ${childLabel.toLowerCase()}.`:""}`;
+
   const voiceOutside=voiceCityNotes.filter(n=>{const r=resolveVoiceArea(n);const rank=r?summaryRanks.get(r.id):undefined;return rank!=null&&rank>voiceCut;}).length;
   const voiceMissing=voiceCityNotes.filter(n=>{const r=resolveVoiceArea(n);return r&&!summaryRanks.has(r.id);}).length;
   const voiceUnknown=voiceCityNotes.filter(n=>!resolveVoiceArea(n)).length;
   const saveVoice=()=>{
-    if(!draftPoint||!draftArea||voiceNotes.length>=200)return;
+    if(!draftPoint||!draftArea||!need||voiceNotes.length>=200)return;
     const entry:VoiceNote={lat:draftPoint.lat,lng:draftPoint.lng,areaId:draftArea.id,id:crypto.randomUUID(),city,area:draftArea.name,need,priority:voicePriority};
     const updated=[...voiceNotes,entry];
     setVoiceNotes(updated);setActiveVoice(entry.id);try{localStorage.setItem(VOICE_KEY,JSON.stringify(updated));setVoiceStatus("Pilot entry saved on this browser.");}catch{setVoiceStatus("Saved in this session only (storage unavailable).");}
@@ -443,7 +461,7 @@ export default function RankingExplorer() {
     const tr=(label:string,value:unknown)=>"<tr><th>"+escapeHtml(label)+"</th><td>"+escapeHtml(value)+"</td></tr>";
     const profile=flagCounts.map((f,i)=>tr(groupLabels[i],f.available?f.falling+" fall · "+f.leaving+" leave top 20%":"No data")).join("");
     const examples=left.slice(0,8).map(x=>escapeHtml(x.name)+" ("+previousSummaryRanks.get(x.id)+" → "+summaryRanks.get(x.id)+")").join("; ");
-    w.document.write("<!doctype html><html><head><title>Decision Receipt</title><style>@page{size:A4;margin:13mm}body{font:12px Arial;color:#172274;max-width:760px;margin:auto}h1{font-size:30px;margin:6px 0}h2{font-size:15px;margin-top:16px;border-bottom:1px solid;padding-bottom:4px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:5px;border-bottom:1px solid #999;vertical-align:top}th{width:45%}p{line-height:1.35;white-space:pre-wrap}small{font-size:10px}</style></head><body><small>SPATIAL SENSITIVITY LAB · RESEARCH DEMONSTRATOR</small><h1>Decision Receipt</h1><p>"+escapeHtml(cityLabel(city))+" · "+escapeHtml(new Date().toISOString().slice(0,10))+"</p><table>"+tr("Reference",SCENARIOS[comparison].title+" · "+weights(comparison))+tr("Selected policy",SCENARIOS[scenario].title+" · "+weights(scenario))+tr("Weight order","Temperature / green deficit / lower income")+tr("Moves down / leaves shortlist",movers.length+" / "+left.length)+tr("Not ranked",currentSummaries.filter(r=>!r.rankingEligible).length+(city==="Brussels"?" areas · 19,023 recorded residents":" areas"))+"</table><h2>Distribution checks</h2><table>"+profile+"</table><p>Examples leaving shortlist: "+(examples||"None")+"</p><h2>Public justification</h2><p><b>Why these weights?</b> "+escapeHtml(reason||"Not provided")+"</p><p><b>Whose needs might fall behind?</b> "+escapeHtml(concern||"Not provided")+"</p><p><b>How to mitigate or reconsider?</b> "+escapeHtml(mitigation||"Not provided")+"</p><small>Area-level diagnostic; not measured individual benefit or a funding allocation. The top 20% shortlist is illustrative. Groups may overlap; demographic figures do not represent community preferences. Community Voice entries are local pilot data, not survey findings.</small></body></html>");w.document.close();w.focus();setTimeout(()=>w.print(),200);
+    w.document.write("<!doctype html><html><head><title>Decision Receipt</title><style>@page{size:A4;margin:13mm}body{font:12px Arial;color:#172274;max-width:760px;margin:auto}h1{font-size:30px;margin:6px 0}h2{font-size:15px;margin-top:16px;border-bottom:1px solid;padding-bottom:4px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:5px;border-bottom:1px solid #999;vertical-align:top}th{width:45%}p{line-height:1.35;white-space:pre-wrap}small{font-size:10px}</style></head><body><small>SPATIAL SENSITIVITY LAB · RESEARCH DEMONSTRATOR</small><h1>Decision Receipt</h1><p>"+escapeHtml(cityLabel(city))+" · "+escapeHtml(new Date().toISOString().slice(0,10))+"</p><table>"+tr("Reference",SCENARIOS[comparison].title+" · "+weights(comparison))+tr("Selected policy",SCENARIOS[scenario].title+" · "+weights(scenario))+tr("Weight order","Temperature / green deficit / lower income")+tr("Moves down / leaves shortlist",movers.length+" / "+left.length)+tr("Not ranked",currentSummaries.filter(r=>!r.rankingEligible).length+(city==="Brussels"?" areas · 19,023 recorded residents":" areas"))+"</table><h2>Distribution checks</h2><table>"+profile+"</table><p>Examples leaving shortlist: "+(examples||"None")+"</p><h2>What this choice prioritises</h2><p>"+escapeHtml(SCENARIOS[scenario].note)+"</p><p>"+escapeHtml(decisionExplanation())+"</p><p>First 20 ranks: "+topEntered.length+" enter, "+topLeft.length+" leave (ties included).</p><small>Area-level diagnostic; not measured individual benefit or a funding allocation. The top 20% shortlist is illustrative. Groups may overlap; demographic figures do not represent community preferences. Community Voice entries are local pilot data, not survey findings.</small></body></html>");w.document.close();w.focus();setTimeout(()=>w.print(),200);
   };
   const movementCounts: Record<MovementFilter, number> = {all: neighbourhoodRows.length, up: 0, down: 0, shortlist: 0, unranked: 0};
   for (const row of neighbourhoodRows) {
@@ -455,6 +473,8 @@ export default function RankingExplorer() {
     if (leftShortlist.has(row.id)) movementCounts.shortlist++;
   }
   const storyRows = neighbourhoodRows.filter((row) => {
+    if(mapFocus==="top")return topIds.has(row.id)||topLeft.includes(row.id);
+    if(mapFocus==="unranked")return !row.rankingEligible;
     const delta = neighbourhoodMovement.get(row.id) ?? 0;
     return matchesGroup(row) && (movementFilter === "all" ||
       (movementFilter === "unranked" && !row.rankingEligible) ||
@@ -608,7 +628,7 @@ export default function RankingExplorer() {
                 setComparison("priority_income_led");
                 setManualComparison(false);
                 setQuery("");
-                setEquityGroup("all");setDraftPoint(null);setActiveVoice("");setVoicePriority("");setVoiceStatus("");
+                setEquityGroup("all");setMapFocus("all");setDraftPoint(null);setActiveVoice("");setVoicePriority("");setNeed("");setVoiceStatus("");
                 setMovementFilter("all");
                 setSelected("");
               }}
@@ -653,8 +673,13 @@ export default function RankingExplorer() {
           {showDetails ? "Hide detailed columns" : "Show detailed columns"}
         </button>
       </div>
-      <div className="ranking-pilot-toolbar">
-        <button type="button" aria-expanded={voiceOpen} onClick={()=>{setVoiceOpen(!voiceOpen);setShowDetails(false);setView("neighbourhoods");setDraftPoint(null);setVoiceStatus("");requestAnimationFrame(()=>document.querySelector(".ranking-story-panel")?.scrollTo({top:0}));}}>Community Voice · {voiceOpen?"Close pilot":"Open pilot"}</button>
+      <div className="ranking-pilot-toolbar ranking-focus-toolbar">
+        <div className="ranking-focus-options" role="group" aria-label="Map focus">
+          <button type="button" aria-pressed={mapFocus==="all"} onClick={()=>chooseMapFocus("all")}>Full map</button>
+          <button type="button" aria-pressed={mapFocus==="top"} onClick={()=>chooseMapFocus("top")}>First 20</button>
+          <button type="button" aria-pressed={mapFocus==="unranked"} onClick={()=>chooseMapFocus("unranked")}>Who is invisible?</button>
+        </div>
+        <button type="button" aria-expanded={voiceOpen} aria-pressed={voiceOpen} onClick={()=>{setVoiceOpen(!voiceOpen);setShowDetails(false);setView("neighbourhoods");setDraftPoint(null);setActiveVoice("");setVoiceStatus("");requestAnimationFrame(()=>document.querySelector(".ranking-story-panel")?.scrollTo({top:0}));}}>Community Voice</button>
         <a href="#decision-receipt">Decision Receipt ↓</a>
       </div>
       <section className={`ranking-results ${view} ${showDetails ? "show-details" : view === "neighbourhoods" ? "story-columns" : "summary-columns"}`}>
@@ -666,7 +691,10 @@ export default function RankingExplorer() {
             selected={selected}
             onSelect={onMapSelect}
             cellLabels={cellLabels}
-            lensIds={equityGroup==="all"?null:storyRows.map(r=>r.id)}
+            lensIds={mapFocus==="top"?[...topIds]:mapFocus==="unranked"?unrankedIds:equityGroup==="all"?null:storyRows.map(r=>r.id)}
+            focus={mapFocus}
+            enteredIds={topEntered}
+            leftIds={topLeft}
             pins={voiceOpen?voiceNotes:[]}
             draftPoint={voiceOpen?draftPoint:null}
           />
@@ -679,49 +707,56 @@ export default function RankingExplorer() {
           <div className="full-table ranking-story-panel">
             <div className="ranking-story-controls">
               <div className="ranking-lens-nav"><span>01 / COMPARE</span><span>02 / WHO IS AFFECTED</span><a href="#decision-receipt">03 / JUSTIFY</a></div>
-              <div className="ranking-story-filters" role="group" aria-label="Filter by model rank movement">
+              {mapFocus==="all"&&!voiceOpen&&<div className="ranking-story-filters" role="group" aria-label="Filter by model rank movement">
                 {MOVEMENT_FILTERS.map(({value, title}) => (
                   <button type="button" key={value} aria-pressed={movementFilter === value} onClick={() => setMovementFilter(value)}>
                     {title} <span>{movementCounts[value]}</span>
                   </button>
                 ))}
-              </div>
-      {voiceOpen&&<section className="ranking-pilot" aria-label="Community Voice pilot">
-        <h2>Community Voice <small>LOCAL DEMO · NOT COLLECTED SURVEY DATA</small></h2>
-        <p>Where would you need cooling, and should the model prioritise that area? Mark a public place on the map, then compare your answers with the model's priority order. Do not mark a private home.</p>
-        <div className="ranking-pilot-form">
-          <span><b>1 · Place</b> {draftArea?draftArea.name:"Click a public place on the map"}</span>
-          <label>2 · What would help? <select value={need} onChange={e=>setNeed(e.target.value)}>{VOICE_NEEDS.map(x=><option key={x}>{x}</option>)}</select></label>
-          <label>3 · Who or what should be served first? <select value={voicePriority} onChange={e=>setVoicePriority(e.target.value as VoicePriority)}>{VOICE_PRIORITIES.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
-          <button type="button" disabled={!draftArea||voiceNotes.length>=200} onClick={saveVoice}>Save pilot entry</button>
-        </div>
-        {voiceArea&&voiceNeed?<div className="ranking-voice-result" aria-live="polite">
-          <div className="ranking-voice-title"><div><small>{draftArea?"LIVE PREVIEW":"SAVED PILOT · LIVE MODEL COMPARISON"}</small><h3>Community–Model Gap · {voiceArea.name}</h3></div><b className="ranking-voice-verdict">{voiceOutcome(voiceCurrentRank)}</b></div>
-          <div className="ranking-voice-grid">
-            <div><small>YOU REPORT</small><strong>{voiceNeed}</strong><p>{voicePreference?.value?voicePreference.label:"No policy preference stated"}</p></div>
-            <div><small>MODEL PRIORITY</small><strong>{voiceReferenceRank==null?"Unranked":"#"+voiceReferenceRank} → {voiceCurrentRank==null?"Unranked":"#"+voiceCurrentRank}</strong><p>{SCENARIOS[comparison].title} → {SCENARIOS[scenario].title}</p>{voiceCurrentRank!=null?<p>Rank {voiceCurrentRank} of {summaryRanks.size} · top 20% ends at #{voiceCut} (ties included).</p>:<p>{voiceArea.quality} The reported need can exist even without a model rank.</p>}</div>
-            <div><small>IS THE NEED REPRESENTED?</small><strong>Not directly</strong><p>{NEED_COVERAGE[voiceNeed]}</p></div>
-          </div>
-          <div className="ranking-voice-insight">
-            {voiceCurrentRank==null?<p><b>Data gap:</b> the model gives no priority order for the reported place.</p>:voiceReferenceRank!=null&&voiceCurrentRank>voiceReferenceRank?<p><b>Priority falls:</b> this place moves {voiceCurrentRank-voiceReferenceRank} positions later{leftShortlist.has(voiceArea.id)?", leaving the illustrative shortlist":""}, despite the stated cooling need.</p>:voiceCurrentRank<=voiceCut?<p><b>Potential alignment:</b> the neighbourhood is on the illustrative shortlist, but the model cannot tell whether the requested intervention will happen.</p>:<p><b>Potential gap:</b> this requested place is outside the illustrative shortlist. A reason to investigate, not proof of harm.</p>}
-            {preferenceScenario?<p><b>Your policy preference:</b> the selected model gives it {preferenceWeight==null?"no single fixed weight":Math.round(preferenceWeight*100)+"% weight"}. The 60% weighting ({SCENARIOS[preferenceScenario].title}) places this area {preferenceRank==null?"outside the ranking":"at #"+preferenceRank+" of "+preferenceRanks!.size}. {scenario!==preferenceScenario&&<button type="button" onClick={()=>chooseScenario(preferenceScenario)}>Try that weighting</button>}</p>:voicePreference?.value?<p><b>Missing criterion:</b> this stated priority is not a variable in the model; the available scenarios cannot simulate it.</p>:null}
-          </div>
-        </div>:<p className="ranking-voice-empty">Select a place to see its actual rank, how the ranking changes, and whether the model measures the need you report. No submission is required to preview the result.</p>}
-        <p role="status">{voiceStatus||"Entries stay in this browser; they do not influence the rank."}</p>
-        {voiceCityNotes.length>0&&<div className="ranking-voice-totals">
-          <h3>Local pilot entries · {city}</h3>
-          <div className="ranking-voice-grid"><div><small>REPORTED NEEDS INSIDE SHORTLIST</small><strong>{voiceCityNotes.length-voiceOutside-voiceMissing-voiceUnknown}</strong></div><div><small>OUTSIDE SHORTLIST</small><strong>{voiceOutside}</strong></div><div><small>UNRANKED AREAS</small><strong>{voiceMissing}</strong></div></div>
-          {voiceUnknown>0&&<p>{voiceUnknown} entries could not be matched to a neighbourhood.</p>}
-          <p>Counts of demo entries, not people or representative survey findings. Recalculated with the selected scenario.</p>
-          <label>Inspect a saved entry <select value={activeVoice} onChange={e=>{setDraftPoint(null);setActiveVoice(e.target.value);const n=voiceCityNotes.find(x=>x.id===e.target.value);const r=n?resolveVoiceArea(n):undefined;if(r)onMapSelect(r.id);}}><option value="">Choose an entry</option>{voiceCityNotes.map((n,i)=><option key={n.id} value={n.id}>{i+1}. {n.area} · {n.need}</option>)}</select></label>
-        </div>}
-        {voiceNotes.length>0&&<div className="ranking-pilot-form"><button type="button" onClick={()=>downloadText("community-voice-local-demo.json",JSON.stringify({status:"local pilot-demo; not research evidence",entries:voiceNotes},null,2),"application/json")}>Export local entries</button><button type="button" onClick={()=>{setVoiceNotes([]);setActiveVoice("");setDraftPoint(null);try{localStorage.removeItem(VOICE_KEY);}catch{}setVoiceStatus("Local demo entries cleared.");}}>Clear local entries</button></div>}
-      </section>}
-              {selectedSummary && (
+              </div>}
+              {mapFocus==="top"&&<section className="ranking-focus-result" aria-label="First 20 comparison">
+                <h2>What if only 20 areas could be prioritised?</h2>
+                <div className="ranking-focus-numbers"><span><b>{topIds.size}</b> on shortlist</span><span className="focus-enter"><b>+{topEntered.length}</b> enter</span><span className="focus-leave"><b>−{topLeft.length}</b> leave</span></div>
+                <p>Coloured: selected shortlist. <span className="focus-enter">Green outline: enters.</span> <span className="focus-leave">Dashed red: leaves.</span> Ties included.</p>
+                {topLeft.length>0&&<details><summary>Which neighbourhoods leave?</summary><ul className="ranking-focus-list">{topLeftRows.map(r=><li key={r.id}><button type="button" onClick={()=>onMapSelect(r.id)}>{r.name} <b>#{previousSummaryRanks.get(r.id)} → #{summaryRanks.get(r.id)}</b></button></li>)}</ul></details>}
+                {topEntered.length>0&&<details><summary>Which neighbourhoods enter?</summary><ul className="ranking-focus-list">{currentSummaries.filter(r=>topEntered.includes(r.id)).map(r=><li key={r.id}><button type="button" onClick={()=>onMapSelect(r.id)}>{r.name} <b>#{previousSummaryRanks.get(r.id)} → #{summaryRanks.get(r.id)}</b></button></li>)}</ul></details>}
+              </section>}
+              {mapFocus==="unranked"&&<section className="ranking-focus-result" aria-label="Who is invisible">
+                <h2>Who is invisible?</h2>
+                <div className="ranking-focus-numbers"><span><b>{unrankedIds.length}</b> areas</span><span><b>{unrankedPop==null?"—":nfmt.format(unrankedPop)}</b> recorded residents</span></div>
+                <p>No model rank does not mean no cooling need. Click a grey area for its population and missing data.</p>
+              </section>}
+              {voiceOpen&&<section className="ranking-pilot ranking-voice-compact" aria-label="Community Voice pilot">
+                <div className="ranking-voice-title"><h2>Community Voice</h2><small>DEMO · NOT SURVEY DATA</small></div>
+                {!voiceArea?<p><b>Click a public place on the map.</b></p>:<>
+                  <h3>{voiceArea.name}</h3>
+                  <label className="ranking-voice-question">What would make this place cooler for you?
+                    <select value={voiceNeed||""} onChange={e=>{setNeed(e.target.value);setActiveVoice("");}}>
+                      <option value="">Choose one</option>{VOICE_NEEDS.map(x=><option key={x}>{x}</option>)}
+                    </select>
+                  </label>
+                  {voiceCurrentRank==null?<div className="ranking-voice-unranked"><b>{voicePopulation==null?"Population unavailable":nfmt.format(voicePopulation)+" residents"}</b><span>No model priority.</span></div>:
+                  <div className="ranking-rank-visual" aria-label="Rank comparison">
+                    <div className="ranking-rank-axis"><span>1 · highest priority</span><span>{summaryRanks.size} · lowest</span></div>
+                    {[{label:SCENARIOS[scenario].title,rank:voiceCurrentRank,size:summaryRanks.size},{label:alternativeLabel,rank:preferenceRank,size:preferenceRanks?.size??summaryRanks.size}].map((r,i)=><div className="ranking-rank-line" key={i}><span>{r.label}</span><div className="ranking-rank-track">{r.rank!=null&&<i style={{left:voiceRankPos(r.rank,r.size)+"%"}}/>}</div><b>{r.rank==null?"—":"#"+r.rank}</b></div>)}
+                    <p className="ranking-voice-reference">Reference: {SCENARIOS[comparison].title} #{voiceReferenceRank??"—"}</p>
+                  </div>}
+                  {voiceNeed&&<p className="ranking-voice-blind"><b>{compactCoverage[voiceNeed]}</b></p>}
+                  {!voiceNeed&&<p className="ranking-voice-reference">Choose a need to see whether it is measured.</p>}
+                </>}
+                <details className="ranking-voice-secondary">
+                  <summary>Local pilot entries{voiceCityNotes.length?" ("+voiceCityNotes.length+")":""}</summary>
+                  <p>Demo only. Mark a public place, not a private home. Entries stay in this browser.</p>
+                  <button type="button" disabled={!draftArea||!need||voiceNotes.length>=200} onClick={saveVoice}>Save pilot entry</button> <small role="status">{voiceStatus}</small>
+                  {voiceCityNotes.length>0&&<><p>{voiceCityNotes.length-voiceOutside-voiceMissing-voiceUnknown} inside top 20% · {voiceOutside} outside · {voiceMissing} unranked{voiceUnknown?" · "+voiceUnknown+" unmatched":""}</p><label>Inspect <select value={activeVoice} onChange={e=>{setDraftPoint(null);setActiveVoice(e.target.value);const n=voiceCityNotes.find(x=>x.id===e.target.value);const r=n?resolveVoiceArea(n):undefined;if(r)onMapSelect(r.id);setActiveVoice(e.target.value);}}><option value="">Choose entry</option>{voiceCityNotes.map((n,i)=><option key={n.id} value={n.id}>{i+1}. {n.area} · {n.need}</option>)}</select></label></>}
+                  {voiceNotes.length>0&&<div className="ranking-pilot-form"><button type="button" onClick={()=>downloadText("community-voice-local-demo.json",JSON.stringify({status:"local pilot-demo; not research evidence",entries:voiceNotes},null,2),"application/json")}>Export</button><button type="button" onClick={()=>{setVoiceNotes([]);setActiveVoice("");setDraftPoint(null);try{localStorage.removeItem(VOICE_KEY);}catch{}setVoiceStatus("Local demo entries cleared.");}}>Clear local entries</button></div>}
+                </details>
+              </section>}
+              {selectedSummary && (!voiceOpen || !selectedSummary.rankingEligible) && (
                 <section className={`ranking-selected-area ${selectedSummary.rankingEligible?"":"coverage-alert"}`} aria-label="Selected neighbourhood" aria-live="polite">
                   <div className="ranking-selected-heading">
                     <div><small>{selectedSummary.rankingEligible?"SELECTED AREA":"DATA GAP · NOT RANKED"}</small><h2>{selectedSummary.name}</h2></div>
-                    <button type="button" onClick={() => setSelected("")} aria-label="Clear selected area">×</button>
+                    <button type="button" onClick={() => {setSelected("");setDraftPoint(null);setActiveVoice("");}} aria-label="Clear selected area">×</button>
                   </div>
                   {!selectedSummary.rankingEligible ? (
                     <>
@@ -744,24 +779,24 @@ export default function RankingExplorer() {
                   )}
                 </section>
               )}
-              <div className="ranking-equity-select"><label htmlFor="equity-group">Equity lens · filter by area profile</label><select id="equity-group" value={equityGroup} onChange={e=>{setEquityGroup(e.target.value);setMovementFilter("all");}}>
+              {mapFocus==="all"&&!voiceOpen&&<div className="ranking-equity-select"><label htmlFor="equity-group">Equity lens · filter by area profile</label><select id="equity-group" value={equityGroup} onChange={e=>{setEquityGroup(e.target.value);setMovementFilter("all");}}>
                 <option value="all">All profiles</option>{groupKeys.map((k,i)=><option key={k} value={k} disabled={!flagCounts[i].available}>{groupLabels[i]}{flagCounts[i].available?"":" (no data)"}</option>)}
-              </select></div>
-              {scenario !== comparison && shared.length > 0 && movementFilter !== "unranked" && (
+              </select></div>}
+              {scenario !== comparison && shared.length > 0 && movementFilter !== "unranked" && mapFocus==="all" && !voiceOpen && (
                 <section className="ranking-impact" aria-label="Who might be left behind">
                   <h2>Who might be left behind?</h2>
-                  <p><b>{movers.length} neighbourhoods</b> move down compared with {SCENARIOS[comparison].title.toLowerCase()}. <b>{left.length}</b> leave the illustrative top-20% shortlist (rank {shortlistCut} or better; ties included).</p>
-                  <ul className="ranking-impact-groups">
+                  <p>{decisionExplanation()}</p>
+                  <details className="ranking-profile-method"><summary>See distribution by group</summary><ul className="ranking-impact-groups">
                     {groupLabels.map((label,i)=><li key={label}><b>{label}</b>{flagCounts[i].available?<><span>{flagCounts[i].falling} fall · {flagCounts[i].leaving} leave shortlist</span>{flagCounts[i].population!=null&&<span>≈{nfmt.format(flagCounts[i].population!)} {i===3?"households":"residents"} in falling flagged areas</span>}</>:<span>Comparable data unavailable</span>}</li>)}
-                  </ul>
+                  </ul></details>
                   <details className="ranking-profile-method">
                     <summary>What these comparisons can tell us</summary>
                     <p>Counts are neighbourhoods, not individuals. Flags mark the lowest quarter by median income or highest quarter by group share among comparable neighbourhoods with data, including ties. Counts of group members use public 2025 CBS counts or rounded estimates from 2025 IBSA shares and denominators (indicators 2259, 2316, 2379); overlapping groups cannot be added. Born abroad is not citizenship, migrant status, or assumed vulnerability; comparable Brussels data unavailable. A flag signals contextual needs to investigate, not individual harm. Age comes from 2025 {city === "Brussels" ? <><a href="https://monitoringdesquartiers.brussels/Indicator/IndicatorPage/2204?GeoEntity=2&Year=2025">IBSA under-3</a> and <a href="https://monitoringdesquartiers.brussels/Indicator/IndicatorPage/2333?GeoEntity=2&Year=2025">65+</a> indicators</> : <a href="https://opendata.cbs.nl/statline/#/CBS/nl/dataset/86165NED">CBS neighbourhood statistics</a>}; it does not enter the ranking. The income flag is about an area’s median, not a count of low-income residents. Missing values are not counted. This does not predict who will lose cooling or funding. <a href="/data/ranking-equity-method.md">Data notes</a>.</p>
                   </details>
                 </section>
               )}
-              {scenario === comparison && <p>Choose a different reference to see which neighbourhoods move down.</p>}
-              {showBrusselsCoverage && (
+              {scenario === comparison && mapFocus==="all" && !voiceOpen && <p>Choose a different reference to see which neighbourhoods move down.</p>}
+              {showBrusselsCoverage && !voiceOpen && (
                 <details className="ranking-coverage-note">
                   <summary>Region-wide context · 29 unranked areas (expand)</summary>
                   <ul>
@@ -793,12 +828,12 @@ export default function RankingExplorer() {
                   const counts = city === "Brussels" && !row.rankingEligible ? incomeCoverage[row.code] : undefined;
                   const publicPopulation=groups[row.id]?.population;
                   return (
-                    <tr key={row.id} className={`${selected === row.id ? "selected " : ""}${row.rankingEligible ? "" : "limited"}`} onClick={() => setSelected(row.id)}>
+                    <tr key={row.id} className={`${selected === row.id ? "selected " : ""}${row.rankingEligible ? "" : "limited"}`} onClick={() => onMapSelect(row.id)}>
                       <td>{summaryRanks.get(row.id) ?? "—"}</td>
                       <td className={delta != null && delta > 0 ? "up" : delta != null && delta < 0 ? "down" : "same"}>
                         {delta == null ? "—" : delta > 0 ? `+${delta}` : String(delta)}
                       </td>
-                      <td><button type="button" className="cell-link ranking-area-link" onClick={() => setSelected(row.id)} aria-pressed={selected === row.id}>{row.name}</button></td>
+                      <td><button type="button" className="cell-link ranking-area-link" onClick={() => onMapSelect(row.id)} aria-pressed={selected === row.id}>{row.name}</button></td>
                       <td>{previousSummaryRanks.get(row.id) ?? "—"}</td>
                       <td>
                         <b className={row.rankingEligible&&delta!=null&&delta<0?"equity-risk":row.rankingEligible&&delta!=null&&delta>0?"equity-gain":""}>{!row.rankingEligible?"Invisible to the ranking":delta!=null&&delta<0?"At risk of lower priority":delta!=null&&delta>0?"Gains priority":text}</b>
@@ -1113,13 +1148,10 @@ export default function RankingExplorer() {
           <div><small>SELECTED POLICY</small><b>{SCENARIOS[scenario].title}</b></div>
           <div><small>PRIORITY IMPACT</small><b>{movers.length} down · {left.length} leave top 20%</b></div>
         </div>
-        <div className="ranking-receipt-fields">
-          <label>Why are these weights justified?<textarea value={reason} onChange={e=>setReason(e.target.value)} maxLength={420} placeholder="Which value or public need matters most?"/></label>
-          <label>Whose needs might be overlooked?<textarea value={concern} onChange={e=>setConcern(e.target.value)} maxLength={420} placeholder="What evidence or voice is missing?"/></label>
-          <label>What would reduce the risk?<textarea value={mitigation} onChange={e=>setMitigation(e.target.value)} maxLength={420} placeholder="How would you mitigate, consult or revise?"/></label>
-        </div>
+        <p><b>{SCENARIOS[scenario].note}</b> {decisionExplanation()}</p>
+        <p>First 20 ranks: {topEntered.length} enter · {topLeft.length} leave (ties included).</p>
         <button type="button" onClick={printReceipt} disabled={!shared.length}>Print / Save Decision Receipt (PDF)</button>
-        <p>Illustrative comparison, not a decision on funding. Justification is yours; no ethical score is assigned.</p>
+        <p>Illustrative comparison, not a funding decision. The model describes consequences, not a political justification.</p>
       </section>
       <details className="ranking-notes">
         <summary>Method, sources &amp; limitations</summary>
