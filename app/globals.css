@@ -4087,3 +4087,33 @@ button.cell-link { border:0; padding:0; background:transparent; text-align:left;
 .ranking-unranked-legend i { background: var(--ink); margin-top: 2px; }
 .ranking-unranked-legend > div + div i { background: #686969; }
 @media (max-width: 480px) { .ranking-distribution-head, .ranking-distribution-row { grid-template-columns: minmax(0,1.55fr) minmax(35px,1fr) 28px 30px; gap: 5px; } .distribution-label strong { font-size: 11px; } .distribution-label small { font-size: 10px; } .ranking-impact-totals { gap: 24px; } .ranking-impact-totals b { font-size: 28px; } }
+
+/* Stanford ranking: two directions, two map views, three table columns. */
+.ranking-impact-totals { gap: 30px; padding-bottom: 10px; }
+.impact-gains { color: #176443; }
+.diverging-head, .diverging-row { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr); align-items: center; }
+.diverging-head { padding: 3px 0 7px; border-bottom: 1px solid currentColor; font-size: 11px; font-weight: 600; }
+.diverging-down-label, .diverging-up-label { text-align: center; }
+.diverging-down-label, .diverging-down b { color:#a51b2c; }
+.diverging-up-label, .diverging-up b { color:#176443; }
+.diverging-row { border-bottom: 1px solid rgba(23,34,116,.15); min-height: 45px; }
+.diverging-row .distribution-label { padding: 6px 6px 6px 0; }
+.diverging-side { display: grid; align-items: center; gap: 5px; height: 100%; }
+.diverging-down { grid-template-columns: 24px minmax(0,1fr); border-right: 1px solid rgba(23,34,116,.58); }
+.diverging-up { grid-template-columns: minmax(0,1fr) 24px; }
+.diverging-side b { font-size: 13px; font-variant-numeric: tabular-nums; text-align:center; }
+.diverging-track { display:flex; height: 12px; }
+.diverging-down .diverging-track { justify-content:flex-end; }
+.diverging-track i { display:block; height:100%; }
+.diverging-down .diverging-track i { background:#a51b2c; }
+.diverging-up .diverging-track i { background:#176443; }
+.ranking-focus-toolbar .ranking-receipt-download { margin-left:auto; }
+.rankings-page .ranking-results.story-columns .ranking-story-panel table.ranking-story-table { min-width: 0; table-layout:fixed; }
+.rankings-page .ranking-results.story-columns .ranking-story-panel table.ranking-story-table :is(th,td):nth-child(1) { width: 38%; min-width:0; max-width:none; }
+.rankings-page .ranking-results.story-columns .ranking-story-panel table.ranking-story-table :is(th,td):nth-child(2) { width: 25%; min-width:0; max-width:none; }
+.rankings-page .ranking-results.story-columns .ranking-story-panel table.ranking-story-table :is(th,td):nth-child(3) { width: 37%; min-width:0; max-width:none; }
+.ranking-story-table .rank-cell b { display:block; font-size:15px; font-variant-numeric:tabular-nums; }
+.ranking-story-table .rank-cell small { display:block; margin-top:3px; font-size:11px; font-weight:600; }
+.ranking-story-table th small { text-transform:none; font-weight:400; font-size:10px; }
+.ranking-story-table .ranking-profile-none { opacity:.7; }
+@media (max-width:480px) { .diverging-head,.diverging-row { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr); } .diverging-head {font-size:10px;} .diverging-side{gap:2px;} .diverging-down{grid-template-columns:17px minmax(0,1fr)} .diverging-up{grid-template-columns:minmax(0,1fr) 17px} .diverging-side b{font-size:11px;} .diverging-row .distribution-label small { font-size:10px; } .ranking-focus-toolbar .ranking-receipt-download{margin-left:0} .ranking-story-table .rank-cell b{font-size:12px;} .ranking-story-table td{padding:6px; font-size:11px;} .ranking-story-table th{padding:6px; font-size:10px;} }
