@@ -3996,3 +3996,23 @@ button.cell-link { border:0; padding:0; background:transparent; text-align:left;
 .ranking-receipt-comparison div { border-top:1px solid currentColor; padding:6px 0; }.ranking-receipt-comparison small,.ranking-receipt-fields label { display:block; }.ranking-receipt-comparison b { display:block; margin-top:4px; }
 .ranking-receipt textarea { display:block; width:100%; box-sizing:border-box; min-height:84px; resize:vertical; margin-top:6px; }
 @media print{.ranking-pilot-toolbar,.ranking-pilot,.ranking-lens-nav,.ranking-equity-select{display:none!important}}
+
+/* Community Voice: same paper/navy, compact analytical comparison. */
+.ranking-voice-result { border-top:1px solid currentColor; margin-top:12px; padding-top:10px; }
+.ranking-voice-title { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:8px; }
+.ranking-voice-title small,.ranking-voice-grid small { display:block; font-size:10px; letter-spacing:.055em; }
+.ranking-voice-title h3,.ranking-voice-totals h3 { font-size:15px; margin:4px 0 8px; }
+.ranking-voice-verdict { border:1px solid currentColor; padding:4px 7px; font-size:11px; }
+.ranking-voice-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); gap:12px; margin:8px 0; }
+.ranking-voice-grid > div { border-top:1px solid currentColor; padding-top:6px; min-width:0; }
+.ranking-voice-grid strong { font-size:18px; display:block; line-height:1.2; margin-top:4px; overflow-wrap:anywhere; }
+.ranking-voice-insight { border-left:3px solid currentColor; padding:2px 10px; background:rgba(23,34,116,.04); }
+.ranking-voice-empty { border-top:1px solid currentColor; padding-top:9px; }
+.ranking-voice-totals { border-top:1px solid currentColor; margin-top:10px; padding-top:8px; }
+.ranking-voice-totals label { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.ranking-voice-totals select { min-width:0; }
+.ranking-story-panel .ranking-pilot { margin:10px 0; }
+.ranking-story-panel .ranking-pilot-form { align-items:flex-start; flex-direction:column; }
+.ranking-story-panel .ranking-pilot-form label { max-width:100%; }
+.ranking-story-panel .ranking-pilot-form select { min-width:0; }
+.ranking-story-panel .ranking-voice-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:8px; }

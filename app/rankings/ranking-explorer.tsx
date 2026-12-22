@@ -13,7 +13,24 @@ type MovementFilter = "all" | "up" | "down" | "shortlist" | "unranked";
 type AgeOverlay = Record<string, [number | null, number | null]>;
 type GroupData = Record<string, {population:number|null;children:number|null;older:number|null;soloShare:number|null;soloCount:number|null;bornAbroadShare:number|null;bornAbroad:number|null}>;
 type Point = {lat:number;lng:number};
-type VoiceNote = Point & {id:string;city:City;area:string;need:string};
+type VoicePriority = "heat" | "green" | "income" | "access" | "other" | "";
+type VoiceNote = Point & {id:string;city:City;area:string;areaId?:string;need:string;priority?:VoicePriority};
+const VOICE_PRIORITIES: {value:VoicePriority; label:string; index?:number; scenario?:Scenario}[] = [
+  {value:"",label:"No preference stated"},
+  {value:"heat",label:"Hottest areas",index:0,scenario:"priority_heat_led"},
+  {value:"green",label:"Areas with least green space",index:1,scenario:"priority_nature_deficit_led"},
+  {value:"income",label:"Areas with lower incomes",index:2,scenario:"priority_income_led"},
+  {value:"access",label:"People without access to cooling"},
+  {value:"other",label:"Another priority not in the model"},
+];
+const NEED_COVERAGE: Record<string,string> = {
+  "Trees near a playground":"Green deficit is an area-level proxy. The model does not measure playground trees or shade at this point.",
+  "Shade at a market":"Not directly measured: market shade, opening hours and exposure of visitors or workers.",
+  "Shade at a bus stop":"Not directly measured: shade at stops or time spent waiting.",
+  "Cool public indoor space":"Not measured: availability, opening hours or accessibility of cool indoor spaces.",
+  "Drinking water":"Not measured: access to public drinking water.",
+  "Other public shade":"Not directly measured: shade at the specific place or time of day.",
+};
 const VOICE_NEEDS = ["Trees near a playground","Shade at a market","Shade at a bus stop","Cool public indoor space","Drinking water","Other public shade"];
 const VOICE_KEY = "ssl-stanford-community-demo-v1";
 function downloadText(name:string, body:string, type="text/plain") {
@@ -223,7 +240,9 @@ export default function RankingExplorer() {
     [equityGroup, setEquityGroup] = useState("all"),
     [voiceOpen,setVoiceOpen]=useState(false),
     [voiceNotes,setVoiceNotes]=useState<VoiceNote[]>([]),
-    [draftPoint,setDraftPoint]=useState<Point|null>(null),
+    [draftPoint,setDraftPoint]=useState<(Point & {areaId:string})|null>(null),
+    [voicePriority,setVoicePriority]=useState<VoicePriority>(""),
+    [activeVoice,setActiveVoice]=useState<string>(""),
     [need,setNeed]=useState(VOICE_NEEDS[0]),
     [voiceStatus,setVoiceStatus]=useState(""),
     [reason,setReason]=useState(""),
@@ -390,13 +409,32 @@ export default function RankingExplorer() {
     const row=currentSummaries.find(r=>r.id===id); if(!row)return;
     setSelected(id); setShowDetails(false); setQuery(""); if(!row.rankingEligible)setEquityGroup("all");
     setMovementFilter(row.rankingEligible?"all":"unranked");
-    if(voiceOpen&&point&&Number.isFinite(point.lat)&&Number.isFinite(point.lng)){setDraftPoint({lat:+point.lat.toFixed(5),lng:+point.lng.toFixed(5)});setVoiceStatus("");}
-    requestAnimationFrame(()=>{const panel=document.querySelector(".ranking-story-panel");panel?.scrollTo({top:0});const card=document.querySelector(".ranking-selected-area");if(card&&card.getBoundingClientRect().top<0)card.scrollIntoView({block:"start"});});
+    if(voiceOpen&&point&&Number.isFinite(point.lat)&&Number.isFinite(point.lng)){setDraftPoint({lat:+point.lat.toFixed(5),lng:+point.lng.toFixed(5),areaId:row.id});setActiveVoice("");setVoiceStatus("");}
+    requestAnimationFrame(()=>{const panel=document.querySelector(".ranking-story-panel");panel?.scrollTo({top:0});const card=document.querySelector(".ranking-selected-area");if(!voiceOpen&&card&&card.getBoundingClientRect().top<0)card.scrollIntoView({block:"start"});});
   };
+  const voiceCityNotes = voiceNotes.filter(n=>n.city===city);
+  const resolveVoiceArea=(n:Pick<VoiceNote,"areaId"|"area">)=>currentSummaries.find(r=>n.areaId?r.id===n.areaId:r.name===n.area);
+  const draftArea=draftPoint?currentSummaries.find(r=>r.id===draftPoint.areaId):undefined;
+  const savedVoice=voiceCityNotes.find(n=>n.id===activeVoice);
+  const voiceArea=draftArea||(savedVoice?resolveVoiceArea(savedVoice):undefined);
+  const voiceNeed=draftArea?need:savedVoice?.need;
+  const voicePreference=VOICE_PRIORITIES.find(p=>p.value===(draftArea?voicePriority:savedVoice?.priority||""));
+  const voiceCurrentRank=voiceArea?summaryRanks.get(voiceArea.id):undefined;
+  const voiceReferenceRank=voiceArea?previousSummaryRanks.get(voiceArea.id):undefined;
+  const voiceCut=Math.ceil(summaryRanks.size*.2);
+  const voiceOutcome=(rank:number|undefined)=>rank==null?"Not ranked":rank<=voiceCut?"Inside top 20%":"Outside top 20%";
+  const preferenceScenario=voicePreference?.scenario;
+  const preferenceRanks=preferenceScenario?rankMap(summarise(cityNeighbourhoods,preferenceScenario).filter(r=>r.rankingEligible)):null;
+  const preferenceRank=voiceArea?preferenceRanks?.get(voiceArea.id):undefined;
+  const preferenceWeight=voicePreference?.index!=null?WEIGHTS[scenario]?.[voicePreference.index]:undefined;
+  const voiceOutside=voiceCityNotes.filter(n=>{const r=resolveVoiceArea(n);const rank=r?summaryRanks.get(r.id):undefined;return rank!=null&&rank>voiceCut;}).length;
+  const voiceMissing=voiceCityNotes.filter(n=>{const r=resolveVoiceArea(n);return r&&!summaryRanks.has(r.id);}).length;
+  const voiceUnknown=voiceCityNotes.filter(n=>!resolveVoiceArea(n)).length;
   const saveVoice=()=>{
-    if(!draftPoint||!selectedSummary||voiceNotes.length>=200)return;
-    const updated=[...voiceNotes,{...draftPoint,id:crypto.randomUUID(),city,area:selectedSummary.name,need}];
-    setVoiceNotes(updated);try{localStorage.setItem(VOICE_KEY,JSON.stringify(updated));setVoiceStatus("Pilot entry saved on this browser.");}catch{setVoiceStatus("Saved in this session only (storage unavailable).");}
+    if(!draftPoint||!draftArea||voiceNotes.length>=200)return;
+    const entry:VoiceNote={lat:draftPoint.lat,lng:draftPoint.lng,areaId:draftArea.id,id:crypto.randomUUID(),city,area:draftArea.name,need,priority:voicePriority};
+    const updated=[...voiceNotes,entry];
+    setVoiceNotes(updated);setActiveVoice(entry.id);try{localStorage.setItem(VOICE_KEY,JSON.stringify(updated));setVoiceStatus("Pilot entry saved on this browser.");}catch{setVoiceStatus("Saved in this session only (storage unavailable).");}
     setDraftPoint(null);
   };
   const printReceipt=()=>{
@@ -570,7 +608,7 @@ export default function RankingExplorer() {
                 setComparison("priority_income_led");
                 setManualComparison(false);
                 setQuery("");
-                setEquityGroup("all");setDraftPoint(null);setVoiceStatus("");
+                setEquityGroup("all");setDraftPoint(null);setActiveVoice("");setVoicePriority("");setVoiceStatus("");
                 setMovementFilter("all");
                 setSelected("");
               }}
@@ -611,25 +649,14 @@ export default function RankingExplorer() {
             {PRIMARY_SCENARIOS.map((entry) => <option key={entry} value={entry}>{SCENARIOS[entry].title}</option>)}
           </select>
         </div>
-        <button type="button" aria-pressed={showDetails} onClick={() => setShowDetails(!showDetails)}>
+        <button type="button" aria-pressed={showDetails} onClick={() => {setShowDetails(!showDetails);if(!showDetails)setVoiceOpen(false);}}>
           {showDetails ? "Hide detailed columns" : "Show detailed columns"}
         </button>
       </div>
       <div className="ranking-pilot-toolbar">
-        <button type="button" aria-expanded={voiceOpen} onClick={()=>{setVoiceOpen(!voiceOpen);setDraftPoint(null);setVoiceStatus("");}}>Community Voice · {voiceOpen?"Close pilot":"Open pilot"}</button>
+        <button type="button" aria-expanded={voiceOpen} onClick={()=>{setVoiceOpen(!voiceOpen);setShowDetails(false);setView("neighbourhoods");setDraftPoint(null);setVoiceStatus("");requestAnimationFrame(()=>document.querySelector(".ranking-story-panel")?.scrollTo({top:0}));}}>Community Voice · {voiceOpen?"Close pilot":"Open pilot"}</button>
         <a href="#decision-receipt">Decision Receipt ↓</a>
       </div>
-      {voiceOpen&&<section className="ranking-pilot" aria-label="Community Voice pilot">
-        <h2>Community Voice <small>LOCAL DEMO · NOT COLLECTED SURVEY DATA</small></h2>
-        <p>Click a public place on the map, then select what would help you cool down. Do not mark a private home. Entries stay in this browser and never change the ranking.</p>
-        <div className="ranking-pilot-form">
-          <span>{draftPoint&&selectedSummary?`Point selected · ${selectedSummary.name}`:"1 · Select a point on the map"}</span>
-          <label>2 · Cooling need <select value={need} onChange={e=>setNeed(e.target.value)}>{VOICE_NEEDS.map(x=><option key={x}>{x}</option>)}</select></label>
-          <button type="button" disabled={!draftPoint} onClick={saveVoice}>3 · Save pilot entry</button>
-        </div>
-        <p role="status">{voiceStatus||`${voiceNotes.filter(n=>n.city===city).length} local pilot entries · no verified community preferences collected`}</p>
-        {voiceNotes.length>0&&<div className="ranking-pilot-form"><button type="button" onClick={()=>downloadText("community-voice-local-demo.json",JSON.stringify({status:"local pilot-demo; not research evidence",entries:voiceNotes},null,2),"application/json")}>Export local entries</button><button type="button" onClick={()=>{setVoiceNotes([]);try{localStorage.removeItem(VOICE_KEY);}catch{}setVoiceStatus("Local demo entries cleared.");}}>Clear local entries</button></div>}
-      </section>}
       <section className={`ranking-results ${view} ${showDetails ? "show-details" : view === "neighbourhoods" ? "story-columns" : "summary-columns"}`}>
         {data && neighbourhoodData && (
           <RankingMap
@@ -659,6 +686,37 @@ export default function RankingExplorer() {
                   </button>
                 ))}
               </div>
+      {voiceOpen&&<section className="ranking-pilot" aria-label="Community Voice pilot">
+        <h2>Community Voice <small>LOCAL DEMO · NOT COLLECTED SURVEY DATA</small></h2>
+        <p>Where would you need cooling, and should the model prioritise that area? Mark a public place on the map, then compare your answers with the model's priority order. Do not mark a private home.</p>
+        <div className="ranking-pilot-form">
+          <span><b>1 · Place</b> {draftArea?draftArea.name:"Click a public place on the map"}</span>
+          <label>2 · What would help? <select value={need} onChange={e=>setNeed(e.target.value)}>{VOICE_NEEDS.map(x=><option key={x}>{x}</option>)}</select></label>
+          <label>3 · Who or what should be served first? <select value={voicePriority} onChange={e=>setVoicePriority(e.target.value as VoicePriority)}>{VOICE_PRIORITIES.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
+          <button type="button" disabled={!draftArea||voiceNotes.length>=200} onClick={saveVoice}>Save pilot entry</button>
+        </div>
+        {voiceArea&&voiceNeed?<div className="ranking-voice-result" aria-live="polite">
+          <div className="ranking-voice-title"><div><small>{draftArea?"LIVE PREVIEW":"SAVED PILOT · LIVE MODEL COMPARISON"}</small><h3>Community–Model Gap · {voiceArea.name}</h3></div><b className="ranking-voice-verdict">{voiceOutcome(voiceCurrentRank)}</b></div>
+          <div className="ranking-voice-grid">
+            <div><small>YOU REPORT</small><strong>{voiceNeed}</strong><p>{voicePreference?.value?voicePreference.label:"No policy preference stated"}</p></div>
+            <div><small>MODEL PRIORITY</small><strong>{voiceReferenceRank==null?"Unranked":"#"+voiceReferenceRank} → {voiceCurrentRank==null?"Unranked":"#"+voiceCurrentRank}</strong><p>{SCENARIOS[comparison].title} → {SCENARIOS[scenario].title}</p>{voiceCurrentRank!=null?<p>Rank {voiceCurrentRank} of {summaryRanks.size} · top 20% ends at #{voiceCut} (ties included).</p>:<p>{voiceArea.quality} The reported need can exist even without a model rank.</p>}</div>
+            <div><small>IS THE NEED REPRESENTED?</small><strong>Not directly</strong><p>{NEED_COVERAGE[voiceNeed]}</p></div>
+          </div>
+          <div className="ranking-voice-insight">
+            {voiceCurrentRank==null?<p><b>Data gap:</b> the model gives no priority order for the reported place.</p>:voiceReferenceRank!=null&&voiceCurrentRank>voiceReferenceRank?<p><b>Priority falls:</b> this place moves {voiceCurrentRank-voiceReferenceRank} positions later{leftShortlist.has(voiceArea.id)?", leaving the illustrative shortlist":""}, despite the stated cooling need.</p>:voiceCurrentRank<=voiceCut?<p><b>Potential alignment:</b> the neighbourhood is on the illustrative shortlist, but the model cannot tell whether the requested intervention will happen.</p>:<p><b>Potential gap:</b> this requested place is outside the illustrative shortlist. A reason to investigate, not proof of harm.</p>}
+            {preferenceScenario?<p><b>Your policy preference:</b> the selected model gives it {preferenceWeight==null?"no single fixed weight":Math.round(preferenceWeight*100)+"% weight"}. The 60% weighting ({SCENARIOS[preferenceScenario].title}) places this area {preferenceRank==null?"outside the ranking":"at #"+preferenceRank+" of "+preferenceRanks!.size}. {scenario!==preferenceScenario&&<button type="button" onClick={()=>chooseScenario(preferenceScenario)}>Try that weighting</button>}</p>:voicePreference?.value?<p><b>Missing criterion:</b> this stated priority is not a variable in the model; the available scenarios cannot simulate it.</p>:null}
+          </div>
+        </div>:<p className="ranking-voice-empty">Select a place to see its actual rank, how the ranking changes, and whether the model measures the need you report. No submission is required to preview the result.</p>}
+        <p role="status">{voiceStatus||"Entries stay in this browser; they do not influence the rank."}</p>
+        {voiceCityNotes.length>0&&<div className="ranking-voice-totals">
+          <h3>Local pilot entries · {city}</h3>
+          <div className="ranking-voice-grid"><div><small>REPORTED NEEDS INSIDE SHORTLIST</small><strong>{voiceCityNotes.length-voiceOutside-voiceMissing-voiceUnknown}</strong></div><div><small>OUTSIDE SHORTLIST</small><strong>{voiceOutside}</strong></div><div><small>UNRANKED AREAS</small><strong>{voiceMissing}</strong></div></div>
+          {voiceUnknown>0&&<p>{voiceUnknown} entries could not be matched to a neighbourhood.</p>}
+          <p>Counts of demo entries, not people or representative survey findings. Recalculated with the selected scenario.</p>
+          <label>Inspect a saved entry <select value={activeVoice} onChange={e=>{setDraftPoint(null);setActiveVoice(e.target.value);const n=voiceCityNotes.find(x=>x.id===e.target.value);const r=n?resolveVoiceArea(n):undefined;if(r)onMapSelect(r.id);}}><option value="">Choose an entry</option>{voiceCityNotes.map((n,i)=><option key={n.id} value={n.id}>{i+1}. {n.area} · {n.need}</option>)}</select></label>
+        </div>}
+        {voiceNotes.length>0&&<div className="ranking-pilot-form"><button type="button" onClick={()=>downloadText("community-voice-local-demo.json",JSON.stringify({status:"local pilot-demo; not research evidence",entries:voiceNotes},null,2),"application/json")}>Export local entries</button><button type="button" onClick={()=>{setVoiceNotes([]);setActiveVoice("");setDraftPoint(null);try{localStorage.removeItem(VOICE_KEY);}catch{}setVoiceStatus("Local demo entries cleared.");}}>Clear local entries</button></div>}
+      </section>}
               {selectedSummary && (
                 <section className={`ranking-selected-area ${selectedSummary.rankingEligible?"":"coverage-alert"}`} aria-label="Selected neighbourhood" aria-live="polite">
                   <div className="ranking-selected-heading">
