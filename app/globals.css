@@ -3972,3 +3972,27 @@ button.cell-link { border:0; padding:0; background:transparent; text-align:left;
 .ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(2),
 .ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(4) { width:80px; }
 .ranking-results.story-columns .ranking-story-panel :is(th,td):nth-child(3) { width:27%; }
+
+/* Stanford copy: the existing editorial/navy grid remains the visual reference. */
+.ranking-lens-nav { display:flex; flex-wrap:wrap; gap:12px; font-size:10px; letter-spacing:.03em; margin:0 0 10px; padding-bottom:7px; border-bottom:1px solid currentColor; }
+.ranking-lens-nav a,.ranking-pilot-toolbar a { color:inherit; }
+.ranking-equity-select { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; font-size:12px; }
+.ranking-equity-select select,.ranking-pilot select,.ranking-receipt textarea { color:inherit; background:var(--paper); border:1px solid currentColor; padding:6px; font:inherit; max-width:100%; }
+.ranking-selected-area.coverage-alert { border:2px solid #172274; background:rgba(23,34,116,.04); }
+.ranking-coverage-values { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr)); gap:8px; margin:10px 0 0; }
+.ranking-coverage-values div { border-top:1px solid; padding-top:6px; }
+.ranking-coverage-values dt { font-size:11px; }
+.ranking-coverage-values dd { margin:3px 0; font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
+.ranking-story-panel .equity-risk { color:#a51b2c; }.ranking-story-panel .equity-gain { color:#176443; }
+.ranking-pilot-toolbar { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; }
+.ranking-pilot-toolbar button,.ranking-pilot button { border:1px solid currentColor; background:var(--paper); color:inherit; padding:7px 10px; font:inherit; font-size:12px; cursor:pointer; }
+.ranking-pilot button:disabled { opacity:.45;cursor:default; }
+.ranking-pilot { border:1px solid currentColor; padding:14px; margin:8px 0; font-size:12px; line-height:1.45; }
+.ranking-pilot h2 { font-size:17px; margin:0 0 8px; font-weight:700; }.ranking-pilot h2 small { font-size:10px; font-weight:400; margin-left:8px; }
+.ranking-pilot p { margin:6px 0; }.ranking-pilot-form { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:8px 0; }
+.ranking-pilot-form label { display:flex;align-items:center;gap:6px;flex-wrap:wrap; }
+.ranking-receipt { scroll-margin-top:12px; margin-top:16px; }
+.ranking-receipt-comparison,.ranking-receipt-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:12px; margin:12px 0; }
+.ranking-receipt-comparison div { border-top:1px solid currentColor; padding:6px 0; }.ranking-receipt-comparison small,.ranking-receipt-fields label { display:block; }.ranking-receipt-comparison b { display:block; margin-top:4px; }
+.ranking-receipt textarea { display:block; width:100%; box-sizing:border-box; min-height:84px; resize:vertical; margin-top:6px; }
+@media print{.ranking-pilot-toolbar,.ranking-pilot,.ranking-lens-nav,.ranking-equity-select{display:none!important}}
