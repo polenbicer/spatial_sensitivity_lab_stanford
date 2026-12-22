@@ -674,7 +674,7 @@ export default function RankingExplorer() {
                           <div><dt>Included in income statistic (2023)</dt><dd>{selectedCoverage?.considered!=null?nfmt.format(selectedCoverage.considered):"Not disclosed"}</dd></div>
                           <div><dt>Income coverage difference</dt><dd>{coverageGap!=null?nfmt.format(coverageGap):"Not disclosed"}</dd></div>
                         </dl>
-                        <p className="ranking-selected-source">Perspective.brussels: 2023 income extract; population date unspecified. The whole area is unranked; the difference between the two counts does not identify people or reasons. Where the older extract does not show a population count, the separate public IBSA 2025 population is labelled. No income-coverage difference is calculated across sources. Small confidential income counts are not reproduced.</p>
+                        <p className="ranking-selected-source">Perspective.brussels: 2023 income extract; population date unspecified. The whole area is unranked; the difference between the two counts does not identify people or reasons. Aggregate counts from the supplied extract are shown, not individual records or confidential median income values. No income-coverage difference is calculated across sources.</p>
                       </>}
                       {city==="Amsterdam"&&<p><b>{groups[selectedSummary.id]?.population!=null?nfmt.format(groups[selectedSummary.id].population!):"Unavailable"} recorded residents</b> in this CBS 2025 area; income-statistic denominator not supplied.</p>}
                     </>
