@@ -4148,3 +4148,34 @@ button.diverging-side:disabled { cursor:default; }
 .ranking-inline-detail .ranking-selected-area p { font-size:12px; line-height:1.4; margin:6px 0; }
 .ranking-story-table th small { overflow-wrap:anywhere; line-height:1.35; display:block; margin-top:3px; }
 @media(max-width:480px) { .ranking-scenario-picker { gap:4px; padding:8px; grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr); } .ranking-scenario-picker select { font-size:11px; } .ranking-profile-label { font-size:11px; } .rankings-page .ranking-compact-controls .ranking-details-toggle { margin-left:0; } }
+
+/* Adjustable map / ranking split and a neighbourhood-first result. */
+.ranking-split-handle { display:none; }
+@media(min-width:1181px) {
+  .rankings-page .ranking-results.ranking-split-ready { grid-template-columns:minmax(0,var(--ranking-map-width,38%)) 12px minmax(0,1fr); gap:0; }
+  .rankings-page .ranking-results.ranking-split-ready > .ranking-map { border-right:0; }
+  .ranking-split-handle { display:grid; place-items:center; background:var(--paper); color:var(--ink); border-inline:1px solid var(--ink); cursor:col-resize; touch-action:none; user-select:none; }
+  .ranking-split-handle:hover,.ranking-split-handle:focus-visible,.ranking-results[data-resizing=true] .ranking-split-handle { background:var(--ink); color:var(--paper); outline:0; }
+  .ranking-split-handle span { font-size:24px; font-weight:700; line-height:1; }
+  .ranking-results[data-resizing=true] { cursor:col-resize; user-select:none; }
+  .ranking-results[data-resizing=true] iframe { pointer-events:none; }
+}
+@media print {.ranking-split-handle{display:none!important}.rankings-page .ranking-results.ranking-split-ready{display:block}}
+.ranking-scenario-picker > small.ranking-weight-from { grid-column:1; }
+.ranking-scenario-picker > small.ranking-weight-to { grid-column:3; }
+.ranking-scenario-picker > small.ranking-weight-key { grid-column:1/-1; }
+.ranking-story-controls .ranking-selected-area { margin:0; padding:12px; }
+.ranking-selected-area { scroll-margin-top:76px; }
+.ranking-area-movement { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px 12px; margin-top:12px; }
+.ranking-area-movement > b { font-size:28px; font-variant-numeric:tabular-nums; }
+.ranking-area-movement span { font-size:13px; font-weight:600; }
+.ranking-selected-area h3 { font-size:14px; margin:14px 0 0; }
+.ranking-area-stats li { display:grid; gap:3px; align-content:start; }
+.ranking-area-stats li > b { font-size:17px; }
+.ranking-area-stats li > small,.ranking-area-note { font-size:10px; }
+.ranking-area-note { display:block; margin-top:8px; }
+.ranking-impact-totals { flex-wrap:wrap; gap:12px 24px; }
+.ranking-impact-totals > div { max-width:110px; }
+.ranking-impact-totals span { text-wrap:balance; }
+.impact-unchanged { color:var(--ink); }
+@media(max-width:480px) {.ranking-impact-totals{gap:10px}.ranking-impact-totals > div{max-width:90px}.ranking-impact-totals span{font-size:11px}}

@@ -4,7 +4,7 @@ import {PRIMARY_SCENARIOS, SCENARIO_WEIGHTS, SCENARIOS, coverageReason, CITY_INC
 import { neighbourhoodLabel } from "../../lib/district-labels";
 import { buildCellLabels } from "../../lib/cell-labels";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
 
 type City = "Amsterdam" | "Brussels";
 
@@ -217,8 +217,15 @@ export default function RankingExplorer() {
     [movementFilter, setMovementFilter] = useState<MovementFilter>("all"),
     [view, setView] = useState<ViewMode>("neighbourhoods"),
     [showDetails, setShowDetails] = useState(false),
-    [query, setQuery] = useState(""),
-    [selected, setSelected] = useState("");
+    [selected, setSelected] = useState(""),
+    [mapWidth, setMapWidth] = useState(38),
+    [resizing, setResizing] = useState(false);
+  const splitRef = useRef<HTMLElement>(null);
+  const resizeSplit = (width: number) => setMapWidth(Math.max(25, Math.min(70, width)));
+  const resizeAt = (clientX: number) => {
+    const rect=splitRef.current?.getBoundingClientRect();
+    if(rect?.width)resizeSplit((clientX-rect.left)*100/rect.width);
+  };
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('city');
     if (requested === 'Amsterdam' || requested === 'Brussels') setCity(requested);
@@ -297,39 +304,16 @@ export default function RankingExplorer() {
     cityCells.map(f => ({id: String(f.properties.grid_id), priority: f.properties[scenario] == null ? NaN : Number(f.properties[scenario])})),
     cityCells.map(f => ({id: String(f.properties.grid_id), priority: f.properties[comparison] == null ? NaN : Number(f.properties[comparison])}))
   ), [cityCells, scenario, comparison]);
-  const q = query.trim().toLowerCase();
-  const neighbourhoodRows = useMemo(
-    () =>
-      [...currentSummaries]
-        .sort(
-          (a, b) =>
-            Number(b.rankingEligible) - Number(a.rankingEligible) || b.priority - a.priority,
-        )
-        .filter((r) => !q || r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q)),
-    [currentSummaries, q],
-  );
-  const cellRows = useMemo(
-    () =>
-      cityCells.filter(f => f.properties[scenario] != null)
-        .sort((a, b) => Number(b.properties[scenario]) - Number(a.properties[scenario]))
-        .filter(
-          (f) =>
-            !q ||
-            String(f.properties.neighbourhood_name || "")
-              .toLowerCase()
-              .includes(q) ||
-            String(f.properties.grid_id).toLowerCase().includes(q) ||
-            (cellLabels.get(String(f.properties.grid_id)) ?? "").toLowerCase().includes(q),
-        ),
-    [cityCells, scenario, q, cellLabels],
-  );
+  const neighbourhoodRows=useMemo(()=>[...currentSummaries].sort((a,b)=>Number(b.rankingEligible)-Number(a.rankingEligible)||b.priority-a.priority),[currentSummaries]);
+  const cellRows=useMemo(()=>cityCells.filter(f=>f.properties[scenario]!=null).sort((a,b)=>Number(b.properties[scenario])-Number(a.properties[scenario])),[cityCells,scenario]);
   const resetProfileFilter = () => { setEquityGroup("all"); setMovementFilter("all"); setSelected(""); };
-  const chooseScenario = (next: Scenario) => { setScenario(next); resetProfileFilter(); };
-  const chooseComparison = (next: Scenario) => { setComparison(next); resetProfileFilter(); };
-  const swapScenarios = () => { setScenario(comparison); setComparison(scenario); resetProfileFilter(); };
+  const resetMovement = () => {setEquityGroup("all");setMovementFilter("all");};
+  const chooseScenario = (next: Scenario) => { setScenario(next); resetMovement(); };
+  const chooseComparison = (next: Scenario) => { setComparison(next); resetMovement(); };
+  const swapScenarios = () => { setScenario(comparison); setComparison(scenario); resetMovement(); };
   const filterProfile = (key: string, direction: MovementFilter) => {
     if (equityGroup === key && movementFilter === direction) { resetProfileFilter(); return; }
-    setEquityGroup(key); setMovementFilter(direction); setQuery(""); setSelected("");
+    setEquityGroup(key); setMovementFilter(direction);  setSelected("");
   };
   const shared = currentSummaries.filter(row => neighbourhoodMovement.has(row.id));
   const childLabel = city === "Brussels" ? "Children under 3" : "Children aged 0–14";
@@ -356,7 +340,7 @@ export default function RankingExplorer() {
   const unrankedIds=currentSummaries.filter(r=>!r.rankingEligible).map(r=>r.id);
   const unrankedPop=city==="Brussels"&&unrankedIds.length===29?19023:unrankedIds.length&&unrankedIds.every(id=>groups[id]?.population!=null)?unrankedIds.reduce((sum,id)=>sum+(groups[id].population??0),0):null;
   const chooseMapFocus=(next:MapFocus)=>{
-    setMapFocus(next);setSelected("");setEquityGroup("all");setQuery("");setShowDetails(false);setView("neighbourhoods");setMovementFilter("all");
+    setMapFocus(next);setSelected("");setEquityGroup("all");setShowDetails(false);setView("neighbourhoods");setMovementFilter("all");
   };
 
   const groupCount=(r:Summary,i:number)=>{const g=groups[r.id];return i===1?g?.children:i===2?g?.older:i===3?g?.soloCount:i===4?g?.bornAbroad:null;};
@@ -378,18 +362,25 @@ export default function RankingExplorer() {
   const revealRow = (id: string) => {
     document.getElementById("ranking-row-"+id)?.scrollIntoView({block:"start",inline:"nearest",behavior:"smooth"});
   };
+  const selectArea=(id:string)=>{
+    setSelected(id);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const panel=document.querySelector(".ranking-results > .full-table");
+      panel?.scrollTo({top:0,behavior:"instant"});
+      const card=document.querySelector(".ranking-selected-area");
+      if(card&&(card.getBoundingClientRect().top<64||card.getBoundingClientRect().top>window.innerHeight-100))card.scrollIntoView({block:"start"});
+    }));
+  };
   const onMapSelect=(id:string,_point?:Point)=>{
     if(view==="cells"){setSelected(id);requestAnimationFrame(()=>revealRow(id));return;}
     const row=currentSummaries.find(r=>r.id===id); if(!row)return;
     const delta=neighbourhoodMovement.get(id)??0;
-    const matchesSearch=!q||row.name.toLowerCase().includes(q)||row.code.toLowerCase().includes(q);
     const matchesMovement=movementFilter==="all"||(movementFilter==="up"?delta>0:delta<0);
-    if(!matchesSearch||!matchesGroup(row)||!matchesMovement||(mapFocus==="unranked"&&row.rankingEligible)){
-      setQuery("");setEquityGroup("all");setMovementFilter("all");
+    if(!matchesGroup(row)||!matchesMovement||(mapFocus==="unranked"&&row.rankingEligible)){
+      setEquityGroup("all");setMovementFilter("all");
       if(row.rankingEligible)setMapFocus("all");
     }
-    setSelected(id);
-    requestAnimationFrame(()=>requestAnimationFrame(()=>revealRow(id)));
+    selectArea(id);
   };
   const printReceipt=()=>{
     const w=window.open("","_blank");if(!w)return;
@@ -510,6 +501,7 @@ export default function RankingExplorer() {
     URL.revokeObjectURL(url);
   };
 
+  const weightText=(s:Scenario)=>s==="priority_balanced"?"33⅓% / 33⅓% / 33⅓%":SCENARIO_WEIGHTS[s as keyof typeof SCENARIO_WEIGHTS]?.map(weight=>Math.round(weight*100)+"%").join(" / ");
   const scenarioPicker = (
     <div className="ranking-scenario-picker" aria-label="Compare scenarios">
       <label><span>From</span><select id="ranking-reference" value={comparison} onChange={e=>chooseComparison(e.target.value as Scenario)}>
@@ -519,15 +511,19 @@ export default function RankingExplorer() {
       <label><span>To</span><select id="ranking-current" value={scenario} onChange={e=>chooseScenario(e.target.value as Scenario)}>
         {PRIMARY_SCENARIOS.map(x=><option key={x} value={x}>{SCENARIOS[x].title}</option>)}
       </select></label>
-      <small>Temperature / green deficit / lower income · <b>{scenario === "priority_balanced" ? "⅓ / ⅓ / ⅓" : SCENARIO_WEIGHTS[scenario as keyof typeof SCENARIO_WEIGHTS]?.map(weight=>Math.round(weight*100)+"%").join(" / ")}</b></small>
+      <small className="ranking-weight-from"><b>{weightText(comparison)}</b></small>
+      <small className="ranking-weight-to"><b>{weightText(scenario)}</b></small>
+      <small className="ranking-weight-key">Temperature / green deficit / lower income</small>
     </div>
   );
 
+  const selectedDelta=selectedSummary?neighbourhoodMovement.get(selectedSummary.id):undefined;
+  const selectedProfiles=selectedSummary?signals(selectedSummary).map((signal,index)=>({...signal,index})).filter(signal=>signal.flagged):[];
   const selectedAreaCard = selectedSummary && (
                 <section className={`ranking-selected-area ${selectedSummary.rankingEligible?"":"coverage-alert"}`} aria-label="Selected neighbourhood" aria-live="polite">
                   <div className="ranking-selected-heading">
                     <div><small>{selectedSummary.rankingEligible?"SELECTED AREA":"DATA GAP · NOT RANKED"}</small><h2>{selectedSummary.name}</h2></div>
-                    <button type="button" onClick={() => {setSelected("");}} aria-label="Clear selected area">×</button>
+                    <button type="button" onClick={() => {setSelected("");}} aria-label="Clear selected area" title="Back to neighbourhood overview">×</button>
                   </div>
                   {!selectedSummary.rankingEligible ? (
                     <>
@@ -544,8 +540,17 @@ export default function RankingExplorer() {
                     </>
                   ) : (
                     <>
-                      <p><b>#{previousSummaryRanks.get(selectedSummary.id) ?? "—"} → #{summaryRanks.get(selectedSummary.id) ?? "—"}</b> · {SCENARIOS[comparison].title} → {SCENARIOS[scenario].title}</p>
-                      <ul className="ranking-area-stats">{signals(selectedSummary).filter(x=>x.detail!=null).map(x => <li key={x.label}><b>{x.detail}</b> {x.label === "Lower median income" ? "Median income" : x.label}</li>)}</ul>
+                      <div className="ranking-area-movement">
+                        <b>#{previousSummaryRanks.get(selectedSummary.id)??"—"} → #{summaryRanks.get(selectedSummary.id)??"—"}</b>
+                        <span className={selectedDelta!=null&&selectedDelta<0?"equity-risk":selectedDelta!=null&&selectedDelta>0?"equity-gain":""}>{selectedDelta==null?"Not comparable":selectedDelta===0?"Same priority":Math.abs(selectedDelta)+(selectedDelta<0?" places lower":" places higher")}</span>
+                      </div>
+                      <p>{selectedDelta==null?"This area has no comparable rank in the two scenarios.":selectedDelta<0?"Under the selected policy, this area would be considered later.":selectedDelta>0?"Under the selected policy, this area would be considered earlier.":"The change of policy does not move this area in the ranking."}</p>
+                      <h3>{selectedDelta!=null&&selectedDelta<0?"Who might be left behind here?":"Area profile"}</h3>
+                      {selectedProfiles.length>0?<ul className="ranking-area-stats">{selectedProfiles.map(x=>{
+                        const n=groupCount(selectedSummary,x.index);
+                        return <li key={x.label}><span>{x.label}</span><b>{x.detail}</b>{n!=null&&<small>≈{nfmt.format(n)} {x.index===3?"households":x.index===1?"children":x.index===2?"older residents":"people"}</small>}</li>;
+                      })}</ul>:<p>No low-income or high-share group is flagged by the available profiles.</p>}
+                      <small className="ranking-area-note">Area-level profiles, not observed individual harm.</small>
                     </>
                   )}
                 </section>
@@ -594,7 +599,7 @@ export default function RankingExplorer() {
                 url.searchParams.set("city", x);
                 window.history.replaceState(null, "", url);
                 setView("neighbourhoods");
-                setQuery("");
+                
                 setEquityGroup("all");setMapFocus("all");
                 setMovementFilter("all");
                 setSelected("");
@@ -604,14 +609,6 @@ export default function RankingExplorer() {
             </button>
           ))}
         </fieldset>
-        <label>
-          Find a neighbourhood
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Type to filter…"
-          />
-        </label>
         <button type="button" className="ranking-details-toggle" aria-pressed={showDetails} onClick={() => {setShowDetails(!showDetails);if(!showDetails){setMapFocus("all");resetProfileFilter();}}}>
           {showDetails ? "Hide detailed columns" : "Show detailed columns"}
         </button>
@@ -623,7 +620,7 @@ export default function RankingExplorer() {
         </div>
         <button type="button" className="ranking-receipt-download" onClick={printReceipt} disabled={!shared.length}>Decision Receipt (PDF)</button>
       </div>
-      <section className={`ranking-results ${view} ${showDetails ? "show-details" : view === "neighbourhoods" ? "story-columns" : "summary-columns"}`}>
+      <section ref={splitRef} style={{"--ranking-map-width":mapWidth+"%"} as CSSProperties} data-resizing={resizing} className={`ranking-results ${view} ${showDetails ? "show-details" : view === "neighbourhoods" ? "story-columns" : "summary-columns"} ${data&&neighbourhoodData?"ranking-split-ready":""}`}>
         {data && neighbourhoodData && (
           <RankingMap
             city={city}
@@ -632,10 +629,16 @@ export default function RankingExplorer() {
             selected={selected}
             onSelect={onMapSelect}
             cellLabels={cellLabels}
-            lensIds={mapFocus==="unranked"?unrankedIds:!showDetails&&view==="neighbourhoods"&&(equityGroup!=="all"||movementFilter!=="all"||q)?storyRows.map(r=>r.id):null}
+            lensIds={mapFocus==="unranked"?unrankedIds:!showDetails&&view==="neighbourhoods"&&(equityGroup!=="all"||movementFilter!=="all")?storyRows.map(r=>r.id):null}
             focus={mapFocus}
           />
         )}
+        {data&&neighbourhoodData&&<div className="ranking-split-handle" role="separator" aria-label="Resize map and results" aria-orientation="vertical" aria-valuemin={25} aria-valuemax={70} aria-valuenow={Math.round(mapWidth)} tabIndex={0} title="Drag to resize map"
+          onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);setResizing(true);}}
+          onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resizeAt(e.clientX);}}
+          onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);setResizing(false);}}
+          onLostPointerCapture={()=>setResizing(false)}
+          onKeyDown={e=>{if(["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){e.preventDefault();resizeSplit(e.key==="Home"?25:e.key==="End"?70:mapWidth+(e.key==="ArrowLeft"?-3:3));}}}><span aria-hidden="true">⋮</span></div>}
         {error ? (
           <div className="ranking-status error">{error}</div>
         ) : !data || !neighbourhoodData ? (
@@ -644,6 +647,7 @@ export default function RankingExplorer() {
           <div className="full-table ranking-story-panel">
             {scenarioPicker}
             <div className="ranking-story-controls">
+              {selectedAreaCard ? selectedAreaCard : <>
               {mapFocus==="all"&&<div className="ranking-story-filters" role="group" aria-label="Filter by model rank movement">
                 {MOVEMENT_FILTERS.map(({value, title}) => (
                   <button type="button" key={value} aria-pressed={movementFilter === value} onClick={() => {setMovementFilter(value);setSelected("");}}>
@@ -659,14 +663,15 @@ export default function RankingExplorer() {
               </section>}
               {scenario !== comparison && shared.length > 0 && mapFocus==="all" && (
                 <section className="ranking-impact" aria-label="Who moves up or down">
-                  <h2>Who moves up or down?</h2>
-                  <small className="ranking-chart-hint">Select a bar to highlight neighbourhoods.</small>
+                  <h2>Neighbourhoods moving up or down</h2>
+                  <small className="ranking-chart-hint">Click a bar to see those neighbourhoods on the map and in the table.</small>
                   <div className="ranking-impact-totals" aria-label="Neighbourhood movement">
-                    <div className="impact-exits"><b>{movers.length}</b><span>Lower priority</span></div>
-                    <div className="impact-gains"><b>{risers.length}</b><span>Higher priority</span></div>
+                    <div className="impact-exits"><b>{movers.length}</b><span>neighbourhoods move down</span></div>
+                    <div className="impact-gains"><b>{risers.length}</b><span>neighbourhoods move up</span></div>
+                    <div className="impact-unchanged"><b>{shared.length-movers.length-risers.length}</b><span>unchanged</span></div>
                   </div>
                   {visibleProfiles.length>0&&<div className="ranking-distribution diverging-distribution" role="group" aria-label="Neighbourhood movement by area profile">
-                    <div className="diverging-head"><span>Area profile</span><span className="diverging-down-label">Lower priority</span><span className="diverging-up-label">Higher priority</span></div>
+                    <div className="diverging-head"><span>Area profile</span><span className="diverging-down-label">Neighbourhoods down</span><span className="diverging-up-label">Neighbourhoods up</span></div>
                     {visibleProfiles.map(p=><div className="diverging-row" key={p.key}>
                       <div className="distribution-label"><button type="button" className="ranking-profile-label" aria-pressed={equityGroup===p.key&&movementFilter==="all"} onClick={()=>filterProfile(p.key,"all")}>{p.label}</button>{p.population!=null&&<small>≈{nfmt.format(p.population)} {p.index===3?"households":p.index===1?"children":p.index===2?"older residents":"people"} in areas moving down</small>}</div>
                       <button type="button" className="diverging-side diverging-down" disabled={!p.falling} aria-label={p.label+": "+p.falling+" neighbourhoods move down"} aria-pressed={equityGroup===p.key&&movementFilter==="down"} onClick={()=>filterProfile(p.key,"down")}><b>{p.falling}</b><span className="diverging-track" aria-hidden="true"><i style={{width:100*p.falling/chartMax+"%"}}/></span></button>
@@ -688,6 +693,7 @@ export default function RankingExplorer() {
                   </div>
                 </details>
               )}
+              </>}
             </div>
             <table className="ranking-story-table" aria-label="Neighbourhood rank changes and profiles">
               <thead>
@@ -705,15 +711,15 @@ export default function RankingExplorer() {
                   const counts = city === "Brussels" && !row.rankingEligible ? incomeCoverage[row.code] : undefined;
                   const publicPopulation=groups[row.id]?.population;
                   return (
-                    <Fragment key={row.id}><tr id={"ranking-row-"+row.id} className={`${selected === row.id ? "selected " : ""}${row.rankingEligible ? "" : "limited"}`} onClick={() => setSelected(row.id)}>
-                      <td><button type="button" className="cell-link ranking-area-link" onClick={e=>{e.stopPropagation();setSelected(row.id);}} aria-pressed={selected === row.id}>{row.name}</button></td>
+                    <tr key={row.id} id={"ranking-row-"+row.id} className={`${selected === row.id ? "selected " : ""}${row.rankingEligible ? "" : "limited"}`} onClick={() => selectArea(row.id)}>
+                      <td><button type="button" className="cell-link ranking-area-link" onClick={e=>{e.stopPropagation();selectArea(row.id);}} aria-pressed={selected === row.id}>{row.name}</button></td>
                       <td className="rank-cell">
                         {row.rankingEligible?<><b>{previousSummaryRanks.get(row.id) ?? "—"} → {summaryRanks.get(row.id) ?? "—"}</b><small className={delta!=null&&delta<0?"equity-risk":delta!=null&&delta>0?"equity-gain":""}>{delta==null?"":delta===0?"Unchanged":Math.abs(delta)+(delta>0?" up":" down")}</small></>:<b>Not ranked</b>}
                       </td>
                       <td>
                         {!row.rankingEligible ? <><b>{counts?.residents!=null?nfmt.format(counts.residents)+" residents":publicPopulation!=null?nfmt.format(publicPopulation)+" residents":""}</b><small className="ranking-gap-reason">{text}</small></>:profiles.length?profiles.map(x=><small className="ranking-gap-reason" key={x.label}>{x.label} · {x.detail}</small>):<span className="ranking-profile-none">—</span>}
                       </td>
-                    </tr>{selected===row.id&&<tr className="ranking-inline-detail"><td colSpan={3}>{selectedAreaCard}</td></tr>}</Fragment>
+                    </tr>
                   );
                 })}
                 {!storyRows.length && <tr><td colSpan={3}>No neighbourhoods match these filters.</td></tr>}
@@ -723,6 +729,7 @@ export default function RankingExplorer() {
         ) : view === "neighbourhoods" ? (
           <div className="full-table">
             {scenarioPicker}
+            {selectedAreaCard&&<div className="ranking-story-controls">{selectedAreaCard}</div>}
             <table>
               <thead>
                 <tr>
@@ -835,7 +842,7 @@ export default function RankingExplorer() {
                     <tr
                       key={r.id} id={"ranking-row-"+r.id}
                       className={`${selected === r.id ? "selected " : ""}${r.rankingEligible ? "" : "limited"}`}
-                      onClick={() => setSelected(r.id)}
+                      onClick={() => selectArea(r.id)}
                     >
                       <td>{currentRank ?? "—"}</td>
                       <td
