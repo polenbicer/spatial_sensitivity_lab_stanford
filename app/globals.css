@@ -4179,3 +4179,8 @@ button.diverging-side:disabled { cursor:default; }
 .ranking-impact-totals span { text-wrap:balance; }
 .impact-unchanged { color:var(--ink); }
 @media(max-width:480px) {.ranking-impact-totals{gap:10px}.ranking-impact-totals > div{max-width:90px}.ranking-impact-totals span{font-size:11px}}
+
+.ranking-selected-heading .ranking-overview-toggle { flex:0 1 auto; font-size:12px; line-height:1.35; padding:7px 10px; white-space:normal; text-align:center; }
+.ranking-selected-heading .ranking-overview-toggle:hover,.ranking-selected-heading .ranking-overview-toggle[aria-expanded=true] { background:var(--ink); color:var(--paper); }
+.ranking-overview-expanded:not([hidden]) { margin-top:12px; padding-top:12px; border-top:1px solid var(--ink); }
+@media(max-width:480px) { .ranking-selected-heading { flex-wrap:wrap; } .ranking-selected-heading .ranking-overview-toggle { font-size:11px; } }

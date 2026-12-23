@@ -218,6 +218,7 @@ export default function RankingExplorer() {
     [view, setView] = useState<ViewMode>("neighbourhoods"),
     [showDetails, setShowDetails] = useState(false),
     [selected, setSelected] = useState(""),
+    [overviewOpen, setOverviewOpen] = useState(false),
     [mapWidth, setMapWidth] = useState(38),
     [resizing, setResizing] = useState(false);
   const splitRef = useRef<HTMLElement>(null);
@@ -312,8 +313,8 @@ export default function RankingExplorer() {
   const chooseComparison = (next: Scenario) => { setComparison(next); resetMovement(); };
   const swapScenarios = () => { setScenario(comparison); setComparison(scenario); resetMovement(); };
   const filterProfile = (key: string, direction: MovementFilter) => {
-    if (equityGroup === key && movementFilter === direction) { resetProfileFilter(); return; }
-    setEquityGroup(key); setMovementFilter(direction);  setSelected("");
+    if (equityGroup === key && movementFilter === direction) { resetMovement(); return; }
+    setEquityGroup(key); setMovementFilter(direction);
   };
   const shared = currentSummaries.filter(row => neighbourhoodMovement.has(row.id));
   const childLabel = city === "Brussels" ? "Children under 3" : "Children aged 0–14";
@@ -363,6 +364,7 @@ export default function RankingExplorer() {
     document.getElementById("ranking-row-"+id)?.scrollIntoView({block:"start",inline:"nearest",behavior:"smooth"});
   };
   const selectArea=(id:string)=>{
+    if(!selected)setOverviewOpen(false);
     setSelected(id);
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       const panel=document.querySelector(".ranking-results > .full-table");
@@ -523,7 +525,7 @@ export default function RankingExplorer() {
                 <section className={`ranking-selected-area ${selectedSummary.rankingEligible?"":"coverage-alert"}`} aria-label="Selected neighbourhood" aria-live="polite">
                   <div className="ranking-selected-heading">
                     <div><small>{selectedSummary.rankingEligible?"SELECTED AREA":"DATA GAP · NOT RANKED"}</small><h2>{selectedSummary.name}</h2></div>
-                    <button type="button" onClick={() => {setSelected("");}} aria-label="Clear selected area" title="Back to neighbourhood overview">×</button>
+                    <button type="button" className="ranking-overview-toggle" aria-expanded={!showDetails&&overviewOpen} aria-controls="ranking-neighbourhood-overview" onClick={()=>{if(showDetails){setShowDetails(false);setOverviewOpen(true);}else setOverviewOpen(open=>!open);}}>{!showDetails&&overviewOpen?"Hide neighborhood overview":"Show neighborhood overview"}</button>
                   </div>
                   {!selectedSummary.rankingEligible ? (
                     <>
@@ -647,15 +649,16 @@ export default function RankingExplorer() {
           <div className="full-table ranking-story-panel">
             {scenarioPicker}
             <div className="ranking-story-controls">
-              {selectedAreaCard ? selectedAreaCard : <>
+              {selectedAreaCard}
+              <div id="ranking-neighbourhood-overview" className={selectedAreaCard?"ranking-overview-expanded":undefined} hidden={!!selectedAreaCard&&!overviewOpen}>
               {mapFocus==="all"&&<div className="ranking-story-filters" role="group" aria-label="Filter by model rank movement">
                 {MOVEMENT_FILTERS.map(({value, title}) => (
-                  <button type="button" key={value} aria-pressed={movementFilter === value} onClick={() => {setMovementFilter(value);setSelected("");}}>
+                  <button type="button" key={value} aria-pressed={movementFilter === value} onClick={() => setMovementFilter(value)}>
                     {title} <span>{movementCounts[value]}</span>
                   </button>
                 ))}
               </div>}
-              {equityGroup!=="all"&&mapFocus==="all"&&<div className="ranking-active-filter" role="status"><span>{groupLabels[selectedGroupIndex]} · {movementFilter==="down"?"Lower priority":movementFilter==="up"?"Higher priority":"All movements"}</span><button type="button" onClick={resetProfileFilter} aria-label="Clear profile filter">×</button></div>}
+              {equityGroup!=="all"&&mapFocus==="all"&&<div className="ranking-active-filter" role="status"><span>{groupLabels[selectedGroupIndex]} · {movementFilter==="down"?"Lower priority":movementFilter==="up"?"Higher priority":"All movements"}</span><button type="button" onClick={resetMovement} aria-label="Clear profile filter">×</button></div>}
               {mapFocus==="unranked"&&<section className="ranking-focus-result" aria-label="Who is invisible">
                 <h2>Who is not ranked?</h2>
                 <div className="ranking-focus-numbers"><span><b>{unrankedIds.length}</b> areas</span><span><b>{unrankedPop==null?"—":nfmt.format(unrankedPop)}</b> recorded residents</span></div>
@@ -693,7 +696,7 @@ export default function RankingExplorer() {
                   </div>
                 </details>
               )}
-              </>}
+              </div>
             </div>
             <table className="ranking-story-table" aria-label="Neighbourhood rank changes and profiles">
               <thead>
